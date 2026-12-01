@@ -119,3 +119,27 @@ describe("marketplaceSoldItem", () => {
     expect(marketplaceSoldItem(sale("m9", { soldAt: "1970-01-01T00:00:00Z" }), USER, now).sold_at).toBe(now.toISOString())
   })
 })
+
+describe("past Poshmark sales (row 118)", () => {
+  const posh = (id: string, extra: Partial<MarketplaceSale> = {}) =>
+    sale(id, { marketplace: "poshmark", url: `https://poshmark.com/listing/x-${id}`, ...extra })
+
+  it("leaves out a sale the seller already logged by hand (same price within 3 days), once each", () => {
+    const plan = planUntrackedSales([posh("a"), posh("b"), posh("c", { priceCents: 999 })], {
+      listings: [], recorded: [],
+      handSales: [{ sale_price_cents: 4000, sold_at: "2026-11-04T09:00:00.000Z" }, { sale_price_cents: 4000, sold_at: "2026-10-01T00:00:00.000Z" }],
+    })
+    expect(plan.likelyLogged.map((s) => s.externalId)).toEqual(["a"])
+    expect(plan.create.map((s) => s.externalId)).toEqual(["b", "c"])
+  })
+
+  it("records Poshmark's fee, units and marks it shipped", () => {
+    const now = new Date("2026-11-12T12:00:00.000Z")
+    expect(marketplaceSoldItem(posh("p1", { quantity: 2 }), USER, now)).toMatchObject({
+      quantity: 2, sale_price_cents: 4000, fee_pct: 0.2, fee_fixed_cents: 0, platform: "poshmark",
+      sold_on: "poshmark", shipped_at: "2026-11-02T10:00:00.000Z",
+    })
+    expect(marketplaceSoldItem(posh("p2", { priceCents: 1200 }), USER, now)).toMatchObject({ fee_pct: 0, fee_fixed_cents: 295 })
+    expect(marketplaceSoldItem(sale("m1"), USER, now)).not.toHaveProperty("shipped_at")
+  })
+})

@@ -2,7 +2,7 @@
 // Pure: no I/O. The server action validates the result again before saving.
 import { EXPENSE_CATEGORIES, type Platform } from "@/lib/types"
 import type { MarketplaceId } from "@/lib/marketplaces/registry"
-import { FEE_PRESETS, mileageDeduction, presetFor } from "@/lib/profit"
+import { FEE_PRESETS, feeFor, mileageDeduction } from "@/lib/profit"
 import type { ExpenseField, ItemField, Mapping } from "./columns"
 import { parseDate, parseMoney, parsePercent, parseQty, parseYes } from "./values"
 
@@ -55,15 +55,17 @@ export function platformFrom(raw: string): { platform: Platform; soldOn: Marketp
   if (!t) return null
   const preset = FEE_PRESETS.find((p) => p.label.toLowerCase() === t || p.id === t)
   if (preset) {
-    const soldOn: Partial<Record<Platform, MarketplaceId>> = { ebay: "ebay", facebook: "facebook" }
+    const soldOn: Partial<Record<Platform, MarketplaceId>> = { ebay: "ebay", facebook: "facebook", poshmark: "poshmark", depop: "depop" }
     return { platform: preset.id, soldOn: soldOn[preset.id] ?? null }
   }
   const has = (re: RegExp) => re.test(t)
+  // FlipLedger's old shared label ("10% Depop/Mercari", before row 119) can't tell the two apart.
+  if (has(/depop\/mercari|mercari\/depop/)) return { platform: "mercari_depop", soldOn: null }
   if (has(/local|cash|in person|in-person|craigslist|offer ?up|garage|yard sale|pick ?up|meet ?up/)) return { platform: "cash", soldOn: null }
   if (has(/ebay/)) return { platform: "ebay", soldOn: "ebay" }
-  if (has(/posh/)) return { platform: "poshmark_amz", soldOn: "poshmark" }
+  if (has(/posh/)) return { platform: "poshmark", soldOn: "poshmark" }
   if (has(/mercari/)) return { platform: "mercari_depop", soldOn: "mercari" }
-  if (has(/depop/)) return { platform: "mercari_depop", soldOn: "depop" }
+  if (has(/depop/)) return { platform: "depop", soldOn: "depop" }
   if (has(/facebook|\bfb\b|fbmp|meta/)) return { platform: "facebook", soldOn: "facebook" }
   if (has(/vinted/)) return { platform: "custom", soldOn: "vinted" }
   if (has(/etsy/)) return { platform: "custom", soldOn: "etsy" }
@@ -208,7 +210,7 @@ export function mapItemRow(cells: string[], m: Mapping<ItemField>, line: number,
     if (price === null) return bad("sold, but there's no sale price")
     const plat = platformFrom(get("platform"))
     // Their real fees when the sheet has them; else the platform's usual rate.
-    const preset = presetFor(plat?.platform ?? "cash")
+    const preset = feeFor(plat?.platform ?? "cash", price * quantity + buyerShipping)
     const [feePct, feeFixed] =
       fees !== null ? [0, fees] : feeRate !== null ? [feeRate, 0] : plat ? [preset.pct, preset.fixedCents] : [0, 0]
     const row: ItemRow = {

@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { UserError } from "@/lib/errors"
 import { planImport, type ImportCandidate, type ImportPlan } from "@/lib/import/plan"
-import { fetchPoshmarkCloset, POSHMARK_PHOTO_HOST, PoshmarkClosetError, poshmarkUsername } from "@/lib/import/poshmark"
+import { fetchPoshmarkCloset, fetchPoshmarkSoldCloset, POSHMARK_PHOTO_HOST, PoshmarkClosetError, poshmarkUsername } from "@/lib/import/poshmark"
 import { PHOTO_BUCKET } from "@/lib/photos"
-import { marketplaceSoldItem, planUntrackedSales, type MarketplaceSale, type SalesPlan } from "@/lib/sales/untracked"
+import { HAND_SALE_WINDOW_DAYS, marketplaceSoldItem, planUntrackedSales, type MarketplaceSale, type SalesPlan } from "@/lib/sales/untracked"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { requireMember, requireUser } from "@/lib/supabase/server"
 import { fail } from "./result"
@@ -188,45 +188,140 @@ export async function importListings(input: ImportCandidate[]): Promise<Result<{
   }
 }
 
-// ---- Sales of items FlipLedger didn't know about (Mercari, read by the extension) ----
+// ---- Sales of items FlipLedger didn't know about (Mercari read by the extension; Poshmark
+// read from the public closet's sold filter on the server, row 118) ----
 
-export type SalesPreview = { sales: MarketplaceSale[]; create: number; skip: number }
+export type SalesPreview = {
+  sales: MarketplaceSale[]
+  create: number
+  skip: number
+  /** Same price within a few days of a sale logged by hand: left out (Poshmark only). */
+  likelyLogged?: number
+  /** Poshmark: the closet's sold list was bigger than one read covers, or a later page failed. */
+  incomplete?: boolean
+  /** Poshmark: sold listings left out because they sold before the chosen window. */
+  older?: number
+}
 
 const saleSchema = z
   .object({
-    marketplace: z.literal("mercari"),
+    marketplace: z.enum(["mercari", "poshmark"]),
     externalId: z.string().max(40),
     url: z.string().max(400),
     title: z.string().trim().min(1).max(200),
     priceCents: z.number().int().min(0).max(100_000_000).nullable(),
     soldAt: z.string().max(40).nullable(),
     photoUrl: z.string().max(1000).nullable(),
+    quantity: z.number().int().min(1).max(100).optional(),
   })
   .refine((c) => LISTING_URL[c.marketplace].exec(c.url)?.[1] === c.externalId, "Not a listing link")
   .refine((c) => c.soldAt === null || !Number.isNaN(Date.parse(c.soldAt)), "Not a date")
   .transform((c) => ({ ...c, photoUrl: c.photoUrl && photoHostAllowed(c.photoUrl) ? c.photoUrl : null }))
 const salesSchema = z.array(saleSchema).max(MAX_IMPORT)
 
-async function planSales(supabase: SupabaseClient, sales: MarketplaceSale[]): Promise<SalesPlan> {
-  const ids = sales.map((s) => s.externalId)
-  const [listings, recorded] = await Promise.all([
-    supabase.from("marketplace_listings").select("marketplace, external_url").eq("marketplace", "mercari"),
-    ids.length
-      ? supabase.from("marketplace_sales").select("external_line_id").eq("marketplace", "mercari").in("external_line_id", ids)
-      : Promise.resolve({ data: [], error: null }),
+/**
+ * marketplace_sales' key (marketplace, external_line_id) is shared by every user. Poshmark closets
+ * are typed in, so two accounts could import the same closet; a per-user id keeps one from
+ * blocking the other. Mercari's are read from the seller's own logged-in account, so they keep
+ * Mercari's id.
+ */
+const saleLineId = (s: Pick<MarketplaceSale, "marketplace" | "externalId">, userId: string) =>
+  s.marketplace === "poshmark" ? `${userId}:${s.externalId}` : s.externalId
+
+async function planSales(supabase: SupabaseClient, userId: string, sales: MarketplaceSale[]): Promise<SalesPlan> {
+  const plans: SalesPlan = { skip: [], create: [], likelyLogged: [] }
+  for (const site of ["mercari", "poshmark"] as const) {
+    const these = sales.filter((s) => s.marketplace === site)
+    if (!these.length) continue
+    const byLine = new Map(these.map((s) => [saleLineId(s, userId), s.externalId]))
+    const [listings, recorded, handSales] = await Promise.all([
+      supabase.from("marketplace_listings").select("marketplace, external_url").eq("marketplace", site),
+      supabase.from("marketplace_sales").select("external_line_id").eq("marketplace", site).in("external_line_id", [...byLine.keys()]),
+      site === "poshmark" ? loadHandSales(supabase, these) : Promise.resolve([]),
+    ])
+    if (listings.error) throw listings.error
+    if (recorded.error) throw recorded.error
+    const done = (recorded.data ?? []).map((r) => byLine.get(r.external_line_id) ?? r.external_line_id)
+    const p = planUntrackedSales(these, { listings: listings.data, recorded: done, handSales })
+    plans.skip.push(...p.skip)
+    plans.create.push(...p.create)
+    plans.likelyLogged.push(...p.likelyLogged)
+  }
+  return plans
+}
+
+/** Sold items the seller logged by hand (no marketplace_sales row points at them) around these sales' dates. */
+async function loadHandSales(supabase: SupabaseClient, sales: MarketplaceSale[]) {
+  const times = sales.map((s) => (s.soldAt ? Date.parse(s.soldAt) : NaN)).filter(Number.isFinite)
+  if (!times.length) return []
+  const pad = HAND_SALE_WINDOW_DAYS * 86_400_000
+  const [{ data: linked, error: linkedErr }, { data: sold, error: soldErr }] = await Promise.all([
+    supabase.from("marketplace_sales").select("item_id").not("item_id", "is", null).limit(20000),
+    supabase
+      .from("items")
+      .select("id, sale_price_cents, sold_at")
+      .eq("status", "sold")
+      .gte("sold_at", new Date(Math.min(...times) - pad).toISOString())
+      .lte("sold_at", new Date(Math.max(...times) + pad).toISOString())
+      .limit(20000),
   ])
-  if (listings.error) throw listings.error
-  if (recorded.error) throw recorded.error
-  return planUntrackedSales(sales, { listings: listings.data, recorded: (recorded.data ?? []).map((r) => r.external_line_id) })
+  if (linkedErr) throw linkedErr
+  if (soldErr) throw soldErr
+  const fromSync = new Set((linked ?? []).map((r) => r.item_id as string))
+  return (sold ?? []).filter((r) => !fromSync.has(r.id as string))
+}
+
+/** How far back "Find Poshmark sales" reads by default. */
+const POSH_HISTORY_DAYS = 90
+
+/**
+ * Read a public Poshmark closet's sold listings and say what recording them would do (row 118:
+ * Poshmark sync only sees listings FlipLedger tracks, so sales made before an import never came in).
+ * Nothing is saved yet. `range` "90d" keeps sales from the last 90 days; "all" keeps every one.
+ */
+export async function findPoshmarkSales(closet: string, range: "90d" | "all"): Promise<Result<SalesPreview>> {
+  try {
+    const username = poshmarkUsername(closet)
+    if (!username) throw new UserError("Enter your Poshmark username, or paste your closet link.")
+    z.enum(["90d", "all"]).parse(range)
+    const { supabase, userId } = await requireMember()
+    let found: MarketplaceSale[]
+    let complete: boolean
+    try {
+      ;({ sales: found, complete } = await fetchPoshmarkSoldCloset(username))
+    } catch (e) {
+      if (e instanceof PoshmarkClosetError) {
+        throw new UserError(
+          e.reason === "not_found"
+            ? `Couldn't find a Poshmark closet called "${username}". Check the spelling.`
+            : "Poshmark didn't let FlipLedger read that closet just now. Try again in a few minutes.",
+        )
+      }
+      throw e
+    }
+    if (!found.length) throw new UserError(`No sold listings in ${username}'s closet.`)
+    const since = Date.now() - POSH_HISTORY_DAYS * 86_400_000
+    const sales = range === "all" ? found : found.filter((s) => s.soldAt && Date.parse(s.soldAt) >= since)
+    const older = found.length - sales.length
+    if (!sales.length) throw new UserError(`No Poshmark sales in the last ${POSH_HISTORY_DAYS} days (${older} older). Pick "Everything" to bring those in.`)
+    const p = await planSales(supabase, userId, sales.slice(0, MAX_IMPORT))
+    console.log("[posh-history]", JSON.stringify({ step: "preview", username, found: found.length, range, create: p.create.length, skip: p.skip.length, likelyLogged: p.likelyLogged.length }))
+    return {
+      ok: true,
+      data: { sales: sales.slice(0, MAX_IMPORT), create: p.create.length, skip: p.skip.length, likelyLogged: p.likelyLogged.length, incomplete: !complete || sales.length > MAX_IMPORT, older },
+    }
+  } catch (e) {
+    return fail(e) as { ok: false; error: string }
+  }
 }
 
 /** Say what recording sales found by the extension would do. Nothing is saved yet. */
 export async function previewSales(input: MarketplaceSale[]): Promise<Result<SalesPreview>> {
   try {
     const sales = salesSchema.parse(input)
-    const { supabase } = await requireMember()
-    const p = await planSales(supabase, sales)
-    return { ok: true, data: { sales, create: p.create.length, skip: p.skip.length } }
+    const { supabase, userId } = await requireMember()
+    const p = await planSales(supabase, userId, sales)
+    return { ok: true, data: { sales, create: p.create.length, skip: p.skip.length, likelyLogged: p.likelyLogged.length } }
   } catch (e) {
     return fail(e) as { ok: false; error: string }
   }
@@ -234,7 +329,7 @@ export async function previewSales(input: MarketplaceSale[]): Promise<Result<Sal
 
 /**
  * Record sales of items FlipLedger didn't know about as sold items with an unknown cost.
- * Each sale is claimed in marketplace_sales first (external_line_id = Mercari's item ID),
+ * Each sale is claimed in marketplace_sales first (external_line_id = Mercari's item ID; Poshmark: user id + listing id),
  * so recording the same sales twice, or from two tabs, only adds them once.
  */
 export async function recordSales(input: MarketplaceSale[]): Promise<Result<{ created: number; skipped: number }>> {
@@ -243,12 +338,12 @@ export async function recordSales(input: MarketplaceSale[]): Promise<Result<{ cr
     const { supabase, userId } = await requireMember()
     // marketplace_sales has no insert policy; the admin client writes it, always for this user.
     const admin = createAdminClient()
-    const p = await planSales(supabase, sales)
+    const p = await planSales(supabase, userId, sales)
     let created = 0
     for (const s of p.create) {
       const { error: claimErr } = await admin
         .from("marketplace_sales")
-        .insert({ marketplace: s.marketplace, external_line_id: s.externalId, user_id: userId, item_id: null })
+        .insert({ marketplace: s.marketplace, external_line_id: saleLineId(s, userId), user_id: userId, item_id: null })
       if (claimErr) continue // recorded meanwhile
       try {
         const photo = await copyPhoto(supabase, userId, s.photoUrl)
@@ -262,11 +357,11 @@ export async function recordSales(input: MarketplaceSale[]): Promise<Result<{ cr
           .from("marketplace_sales")
           .update({ item_id: item.id })
           .eq("marketplace", s.marketplace)
-          .eq("external_line_id", s.externalId)
+          .eq("external_line_id", saleLineId(s, userId))
           .eq("user_id", userId)
         created++
       } catch (e) {
-        await admin.from("marketplace_sales").delete().eq("marketplace", s.marketplace).eq("external_line_id", s.externalId).eq("user_id", userId)
+        await admin.from("marketplace_sales").delete().eq("marketplace", s.marketplace).eq("external_line_id", saleLineId(s, userId)).eq("user_id", userId)
         throw e
       }
     }

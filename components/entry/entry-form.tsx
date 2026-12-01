@@ -5,12 +5,12 @@ import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { createItem, markSold, updateItem, type ItemInput } from "@/app/(app)/actions/items"
 import { discardPhotos } from "@/app/(app)/actions/photos"
-import { FeePresetGrid } from "@/components/fee-preset-grid"
+import { customFee, FeePresetGrid } from "@/components/fee-preset-grid"
 import { FieldLabel, MoneyInput, QtyPicker, Segmented, TextInput, Toggle } from "@/components/fields"
 import { ShippingEstimate } from "@/components/shipping-estimate"
 import { addDays, dateInputToIso, toDateInput } from "@/lib/dates"
 import { centsToInput, formatCents, formatPct, toCents } from "@/lib/money"
-import { calcSale, presetFor } from "@/lib/profit"
+import { calcSale, feeFor, feeLabel, presetFor } from "@/lib/profit"
 import type { Item, Platform } from "@/lib/types"
 import { marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
 import { cn } from "@/lib/utils"
@@ -28,6 +28,7 @@ export type Prefill = Partial<{
   labelCost: string
   platform: Platform
   customPct: string
+  customFixed: string
 }>
 
 type Props =
@@ -48,7 +49,8 @@ function initialFromItem(item: Item) {
     labelCost: centsToInput(item.label_cost_cents),
     salesTax: item.sales_tax_cents ? centsToInput(item.sales_tax_cents) : "",
     platform: (item.platform ?? "cash") as Platform,
-    customPct: isCustom ? String(+(Number(item.fee_pct) * 100).toFixed(3)) : "",
+    customPct: isCustom && Number(item.fee_pct) ? String(+(Number(item.fee_pct) * 100).toFixed(3)) : "",
+    customFixed: isCustom && item.fee_fixed_cents ? centsToInput(item.fee_fixed_cents) : "",
     returnable: item.returnable,
     returnDeadline: item.return_deadline ?? "",
     purchasedAt: toDateInput(new Date(item.purchased_at)),
@@ -72,6 +74,7 @@ export function EntryForm(props: Props) {
         salesTax: "",
         platform: (props.variant === "create" ? props.prefill?.platform : undefined) ?? ("cash" as Platform),
         customPct: props.variant === "create" ? (props.prefill?.customPct ?? "") : "",
+        customFixed: props.variant === "create" ? (props.prefill?.customFixed ?? "") : "",
         returnable: false, returnDeadline: "", purchasedAt: toDateInput(new Date()),
         photos: [] as Photo[],
       }
@@ -93,8 +96,18 @@ export function EntryForm(props: Props) {
   const [labelCost, setLabelCost] = useState(init.labelCost)
   const [estimating, setEstimating] = useState(false)
   const [salesTax, setSalesTax] = useState(init.salesTax)
-  const [platform, setPlatform] = useState<Platform>(init.platform)
+  const [platform, setPlatformState] = useState<Platform>(init.platform)
   const [customPct, setCustomPct] = useState(init.customPct)
+  const [customFixed, setCustomFixed] = useState(init.customFixed)
+  // Editing a sale keeps the fee it was saved with (rates change; past sales shouldn't) until the
+  // seller picks a fee again.
+  const [savedFee, setSavedFee] = useState<{ pct: number; fixedCents: number } | null>(
+    props.variant === "edit" && item?.status === "sold" ? { pct: Number(item.fee_pct), fixedCents: item.fee_fixed_cents } : null,
+  )
+  const setPlatform = (p: Platform) => {
+    setSavedFee(null)
+    setPlatformState(p)
+  }
   const [showMore, setShowMore] = useState(!!(init.buyerShip || init.labelCost || init.salesTax || init.platform !== "cash"))
   const [returnable, setReturnable] = useState(init.returnable)
   const [returnDeadline, setReturnDeadline] = useState(init.returnDeadline)
@@ -131,8 +144,10 @@ export function EntryForm(props: Props) {
   }
 
   const preset = presetFor(platform)
-  const feePct = platform === "custom" ? (Number(customPct) || 0) / 100 : preset.pct
-  const feeFixed = preset.fixedCents
+  const revenueCents = toCents(price) * Math.max(1, qty) + toCents(buyerShip)
+  const fee = savedFee ?? (platform === "custom" ? customFee(customPct, customFixed) : feeFor(platform, revenueCents))
+  const feePct = fee.pct
+  const feeFixed = fee.fixedCents
   const costCents = toCents(cost)
   const sale = calcSale({
     costCents,
@@ -380,10 +395,24 @@ export function EntryForm(props: Props) {
           </button>
           {showMore && (
             <>
+              {soldOn === "facebook" && (
+                <Segmented
+                  value={platform === "facebook" ? "shipped" : "local"}
+                  onChange={(v) => setPlatform(v === "shipped" ? "facebook" : "cash")}
+                  options={[{ value: "local", label: "FB local pickup" }, { value: "shipped", label: "FB shipped" }]}
+                />
+              )}
               <FeePresetGrid
                 platform={platform} onPlatform={setPlatform}
-                customPct={customPct} onCustomPct={setCustomPct} effectivePct={feePct}
+                customPct={customPct} onCustomPct={(v) => { setSavedFee(null); setCustomPct(v) }}
+                customFixed={customFixed} onCustomFixed={(v) => { setSavedFee(null); setCustomFixed(v) }}
+                fee={fee}
               />
+              {savedFee && (
+                <p className="-mt-1 text-xs text-muted-foreground">
+                  This sale keeps the fee it was saved with ({feeLabel(savedFee)}). Tap a fee above to change it.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <FieldLabel>Buyer paid shipping</FieldLabel>

@@ -1,7 +1,6 @@
 // Comp math for Scan to Comp and tracked products (adapted from CompAmp's sold research). Pure.
-import { calcSale } from "@/lib/profit"
+import { calcSale, feeFor } from "@/lib/profit"
 
-export const EBAY_FEE_PCT = 0.1325
 export const DEFAULT_LABEL_CENTS = 600
 
 /** Normalised search key so "Nintendo  Switch OLED" and "nintendo switch oled" share comps. */
@@ -287,7 +286,8 @@ export function compStats(
 
 /** "Buy at $8, sells for ~$32, profit ~$18": eBay fee on the sale and a shipping label. */
 export function buyProfit(costCents: number, sellCents: number, labelCents = DEFAULT_LABEL_CENTS) {
-  const s = calcSale({ costCents, salePriceCents: sellCents, quantity: 1, feePct: EBAY_FEE_PCT, labelCostCents: labelCents })
+  const fee = feeFor("ebay", sellCents)
+  const s = calcSale({ costCents, salePriceCents: sellCents, quantity: 1, feePct: fee.pct, feeFixedCents: fee.fixedCents, labelCostCents: labelCents })
   return { profit: s.net, fees: s.fees, roi: costCents > 0 ? s.net / costCents : null }
 }
 

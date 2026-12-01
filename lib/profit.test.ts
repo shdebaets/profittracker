@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { calcSale, distributeHaul, mileageDeduction, presetFor, summarize } from "./profit"
+import { calcSale, distributeHaul, feeFor, feeLabel, mileageDeduction, PICKABLE_PRESETS, presetFor, summarize } from "./profit"
 import { toCents } from "./money"
 import type { Item } from "./types"
 
@@ -19,16 +19,16 @@ describe("calcSale", () => {
     expect(s).toMatchObject({ revenue: 5000, fees: 0, net: 4000, margin: 0.8 })
   })
 
-  it("eBay 13.25% applies to price + buyer shipping, label cost subtracted", () => {
-    const ebay = presetFor("ebay")
+  it("eBay 13.6% + $0.40 applies to price + buyer shipping, label cost subtracted", () => {
+    const ebay = feeFor("ebay", 8800)
     const s = calcSale({
       costCents: 1500, salePriceCents: 4000, quantity: 2,
-      buyerShippingCents: 800, labelCostCents: 950, feePct: ebay.pct,
+      buyerShippingCents: 800, labelCostCents: 950, feePct: ebay.pct, feeFixedCents: ebay.fixedCents,
     })
-    // revenue 8800, fees round(1166) = 1166, cog 3000, ship 950
+    // revenue 8800, fees round(1196.8) + 40 = 1237, cog 3000, ship 950
     expect(s.revenue).toBe(8800)
-    expect(s.fees).toBe(1166)
-    expect(s.net).toBe(8800 - 1166 - 950 - 3000)
+    expect(s.fees).toBe(1237)
+    expect(s.net).toBe(8800 - 1237 - 950 - 3000)
   })
 
   it("card fee adds the fixed 30c", () => {
@@ -149,5 +149,36 @@ describe("distributeHaul exactness with multi-unit lines", () => {
     ])
     expect(r.reduce((a, b) => a + b.lineTotalCents, 0)).toBe(10000)
     expect(r[0].lineTotalCents).toBe(r[0].unitCostCents * 5)
+  })
+})
+
+describe("feeFor (fee tiers, row 119)", () => {
+  it("eBay: $0.30 per order at $10 or less, $0.40 above", () => {
+    expect(feeFor("ebay", 1000)).toEqual({ pct: 0.136, fixedCents: 30 })
+    expect(feeFor("ebay", 1001)).toEqual({ pct: 0.136, fixedCents: 40 })
+  })
+  it("Poshmark: flat $2.95 under $15, 20% from $15", () => {
+    expect(feeFor("poshmark", 1499)).toEqual({ pct: 0, fixedCents: 295 })
+    expect(feeFor("poshmark", 1500)).toEqual({ pct: 0.2, fixedCents: 0 })
+  })
+  it("Facebook shipped: 10% with a $0.80 minimum", () => {
+    expect(feeFor("facebook", 799)).toEqual({ pct: 0, fixedCents: 80 })
+    expect(feeFor("facebook", 801)).toEqual({ pct: 0.1, fixedCents: 0 })
+    expect(feeFor("facebook", 0)).toEqual({ pct: 0.1, fixedCents: 0 })
+  })
+  it("flat presets and old sales' presets", () => {
+    expect(feeFor("depop", 5000)).toEqual({ pct: 0.033, fixedCents: 45 })
+    expect(feeFor("mercari_depop", 5000)).toEqual({ pct: 0.1, fixedCents: 0 })
+    expect(feeFor("cash", 5000)).toEqual({ pct: 0, fixedCents: 0 })
+    expect(feeFor("poshmark_amz", 5000)).toEqual({ pct: 0.15, fixedCents: 0 })
+  })
+  it("old presets aren't offered for new sales but still have a name", () => {
+    expect(PICKABLE_PRESETS.some((p) => p.id === "poshmark_amz")).toBe(false)
+    expect(presetFor("poshmark_amz").label).toBe("15% Poshmark/Amz")
+  })
+  it("labels a fee", () => {
+    expect(feeLabel({ pct: 0.136, fixedCents: 40 })).toBe("13.6% + $0.40")
+    expect(feeLabel({ pct: 0, fixedCents: 295 })).toBe("$2.95")
+    expect(feeLabel({ pct: 0, fixedCents: 0 })).toBe("no fee")
   })
 })

@@ -4,13 +4,13 @@ import { Sparkles, TrendingUp, Truck } from "lucide-react"
 import { useState } from "react"
 import { PageTitle } from "@/components/app-header"
 import { useEntry } from "@/components/entry/entry-provider"
-import { FeePresetGrid } from "@/components/fee-preset-grid"
+import { customFee, FeePresetGrid } from "@/components/fee-preset-grid"
 import { FieldLabel, MoneyInput, Stepper } from "@/components/fields"
 import { centsToInput, formatCents, formatPct, toCents } from "@/lib/money"
 import { CompCalcTabs } from "@/components/comp-calc-tabs"
 import { CompFill } from "@/components/comp-fill"
 import { ShippingEstimate } from "@/components/shipping-estimate"
-import { calcSale, presetFor } from "@/lib/profit"
+import { calcSale, feeFor } from "@/lib/profit"
 import type { Platform } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -54,9 +54,11 @@ export default function CalculatorPage() {
   const [estimating, setEstimating] = useState(false)
   const [platform, setPlatform] = useState<Platform>("cash")
   const [customPct, setCustomPct] = useState("")
+  const [customFixed, setCustomFixed] = useState("")
 
-  const preset = presetFor(platform)
-  const feePct = platform === "custom" ? (Number(customPct) || 0) / 100 : preset.pct
+  const revenueCents = toCents(price) * Math.max(1, qty) + toCents(buyerShip)
+  const fee = platform === "custom" ? customFee(customPct, customFixed) : feeFor(platform, revenueCents)
+  const feePct = fee.pct
   const s = calcSale({
     costCents: toCents(cost),
     salePriceCents: toCents(price),
@@ -64,12 +66,12 @@ export default function CalculatorPage() {
     buyerShippingCents: toCents(buyerShip),
     labelCostCents: toCents(labelCost),
     feePct,
-    feeFixedCents: preset.fixedCents,
+    feeFixedCents: fee.fixedCents,
   })
-  // Break-even sale price per unit (solving net = 0 for price).
+  // Break-even sale price per unit (solving net = 0 for price), at this price's fee tier.
   const breakEven =
     feePct < 1
-      ? Math.max(0, Math.ceil((s.cog + s.shipping + preset.fixedCents - toCents(buyerShip) * (1 - feePct)) / (1 - feePct) / Math.max(1, qty)))
+      ? Math.max(0, Math.ceil((s.cog + s.shipping + fee.fixedCents - toCents(buyerShip) * (1 - feePct)) / (1 - feePct) / Math.max(1, qty)))
       : 0
 
   return (
@@ -120,7 +122,8 @@ export default function CalculatorPage() {
 
       <FeePresetGrid
         platform={platform} onPlatform={setPlatform}
-        customPct={customPct} onCustomPct={setCustomPct} effectivePct={feePct}
+        customPct={customPct} onCustomPct={setCustomPct}
+        customFixed={customFixed} onCustomFixed={setCustomFixed} fee={fee}
       />
 
       <div className="rounded-3xl border border-profit/30 bg-profit-soft p-5">
@@ -147,7 +150,7 @@ export default function CalculatorPage() {
         </div>
         <button
           disabled={!toCents(price)}
-          onClick={() => openEntry("sold", { cost, price, qty, buyerShip, labelCost, platform, customPct })}
+          onClick={() => openEntry("sold", { cost, price, qty, buyerShip, labelCost, platform, customPct, customFixed })}
           className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-profit font-bold text-white disabled:opacity-40"
         >
           <Sparkles className="size-4" /> Log this sale

@@ -11,7 +11,6 @@ import type { CompLookup, CompPick } from "@/lib/comps/lookup"
 import { feeText, platformProfit, PROFIT_PLATFORMS, profitPlatform } from "@/lib/comps/profit"
 import { DEFAULT_LABEL_CENTS, type CompStats } from "@/lib/comps/stats"
 import { compressImage } from "@/lib/image"
-import type { MarketplaceId } from "@/lib/marketplaces/registry"
 import { relativeTime } from "@/lib/dates"
 import { CompDetails } from "@/components/comp-details"
 import { useExtension } from "@/lib/extension"
@@ -72,7 +71,7 @@ export function CompView({ tracked, initialQuery }: { tracked: Tracked[]; initia
   const [pending, start] = useTransition()
   const [collecting, setCollecting] = useState(false)
   const [store, setStore] = useState("")
-  const [platform, setPlatform] = useState<MarketplaceId>("ebay")
+  const [platform, setPlatform] = useState<string>("ebay")
   const [ship, setShip] = useState(centsToInput(DEFAULT_LABEL_CENTS))
   const [photoBusy, setPhotoBusy] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -396,7 +395,7 @@ export function CompView({ tracked, initialQuery }: { tracked: Tracked[]; initia
                 <p className={cn("rounded-2xl px-4 py-3 font-semibold", profit.profit > 0 ? "bg-profit-soft text-profit" : "bg-loss/10 text-loss")}>
                   Buy at {formatCents(costCents)}, sells for ~{formatCents(s.estimate)}, profit ~{formatCents(profit.profit)}
                   <span className="block text-xs font-normal text-muted-foreground">
-                    {feeText(plat) === "no fee" ? `No ${plat.label} fee` : `After ${plat.label}'s ${feeText(plat)} fee (${formatCents(profit.fees)})`}
+                    {feeText(plat, s.estimate ?? 0) === "no fee" ? `No ${plat.label} fee` : `After ${plat.label}'s ${feeText(plat, s.estimate ?? 0)} fee (${formatCents(profit.fees)})`}
                     {profit.label ? ` and a ${formatCents(profit.label)} shipping label` : ", no shipping label"}. Sale price from eBay.
                   </span>
                 </p>
@@ -554,7 +553,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
-function TrackedList({ tracked, platform, shipCents, onOpen }: { tracked: Tracked[]; platform: MarketplaceId; shipCents: number; onOpen: (t: Tracked) => void }) {
+function TrackedList({ tracked, platform, shipCents, onOpen }: { tracked: Tracked[]; platform: string; shipCents: number; onOpen: (t: Tracked) => void }) {
   const [pending, start] = useTransition()
   return (
     <section className="flex flex-col gap-2">

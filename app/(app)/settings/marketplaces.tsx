@@ -13,7 +13,7 @@ import { ImportListings } from "@/components/crosslist/import-listings"
 import { ImportSales } from "@/components/crosslist/import-sales"
 import { FieldLabel, MoneyInput, NativeSelect, Segmented, TextInput, Toggle } from "@/components/fields"
 import { formatDate, relativeTime } from "@/lib/dates"
-import { noNewEbaySalesMessage } from "@/lib/marketplaces/ebay/history"
+import { noNewSalesMessage } from "@/lib/marketplaces/ebay/history"
 import { autoDelistEnabled, autoPublishEnabled, setAutoDelist, setAutoPublish, useExtension } from "@/lib/extension"
 import {
   AD_RATE_DEFAULT, AD_RATE_MAX, AD_RATE_MIN, canPromote, missingPolicies, normalizeAdRate, setupGaps,
@@ -284,8 +284,7 @@ function EbaySetup({ ebay, policiesUrl }: { ebay: MarketplaceConnection; policie
                 const n = res.data.sales + res.data.poshmark.sales.length
                 const eb = res.data.ebay
                 if (n) toast.success(`${n} new sale${n === 1 ? "" : "s"} synced`)
-                else if (eb) toast.info(noNewEbaySalesMessage(eb.since, eb.connectedAt, formatDate), { duration: 12_000 })
-                else toast.success("No new sales")
+                else toast.info(noNewSalesMessage(eb, res.data.poshmark.checked ?? 0, formatDate), { duration: 12_000 })
               } else {
                 toast.error(res.error)
                 router.refresh() // an expired eBay link now shows on the card

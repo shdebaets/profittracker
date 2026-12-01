@@ -5,22 +5,63 @@ export type FeePreset = {
   id: Platform
   label: string
   hint: string
-  pct: number // fraction, e.g. 0.1325
+  pct: number // fraction, e.g. 0.136 (the usual rate; `feeFor` applies tiers and minimums)
   fixedCents: number
+  /** Kept only so older sales still show their name; not offered for new sales. */
+  legacy?: boolean
 }
 
+// Rates checked Nov 30 2026 against published fee guides (tracker row 119): eBay 13.6% + $0.40 per
+// order ($0.30 at $10 or less), Poshmark 20% (flat $2.95 under $15), Mercari 10%, Depop no selling
+// fee but 3.3% + $0.45 payment processing, Facebook shipped 10% with a $0.80 minimum, local free.
+// A sale keeps the fee it was saved with, so changing a rate here never rewrites past sales.
 export const FEE_PRESETS: FeePreset[] = [
   { id: "cash", label: "0% Cash/Local", hint: "Cash in person, Craigslist, FB local pickup", pct: 0, fixedCents: 0 },
   { id: "card", label: "2.9% + $0.30 Card", hint: "Square, Stripe, PayPal G&S", pct: 0.029, fixedCents: 30 },
-  { id: "mercari_depop", label: "10% Depop/Mercari", hint: "Flat 10% selling fee", pct: 0.1, fixedCents: 0 },
-  { id: "ebay", label: "13.25% eBay Std", hint: "Standard eBay category final value fee", pct: 0.1325, fixedCents: 0 },
-  { id: "poshmark_amz", label: "15% Poshmark/Amz", hint: "Higher tier platforms (15%+)", pct: 0.15, fixedCents: 0 },
-  { id: "facebook", label: "10% FB Shipped", hint: "Facebook Marketplace shipped sales", pct: 0.1, fixedCents: 0 },
-  { id: "custom", label: "Custom Fee %", hint: "Manual rate entry", pct: 0, fixedCents: 0 },
+  { id: "ebay", label: "13.6% + $0.40 eBay", hint: "Most categories; $0.30 at $10 or less", pct: 0.136, fixedCents: 40 },
+  { id: "poshmark", label: "20% Poshmark", hint: "Flat $2.95 under $15", pct: 0.2, fixedCents: 0 },
+  { id: "mercari_depop", label: "10% Mercari", hint: "Flat 10% selling fee", pct: 0.1, fixedCents: 0 },
+  { id: "depop", label: "3.3% + $0.45 Depop", hint: "No selling fee, card processing only", pct: 0.033, fixedCents: 45 },
+  { id: "facebook", label: "10% FB Shipped", hint: "Shipped FB orders; $0.80 minimum", pct: 0.1, fixedCents: 0 },
+  { id: "custom", label: "Custom fee", hint: "Your own %, $ amount, or both", pct: 0, fixedCents: 0 },
+  { id: "poshmark_amz", label: "15% Poshmark/Amz", hint: "Old rate", pct: 0.15, fixedCents: 0, legacy: true },
 ]
+
+/** The presets offered for a new sale (old ones only show on sales saved with them). */
+export const PICKABLE_PRESETS = FEE_PRESETS.filter((p) => !p.legacy)
 
 export function presetFor(id: Platform | null | undefined): FeePreset {
   return FEE_PRESETS.find((p) => p.id === id) ?? FEE_PRESETS[0]
+}
+
+export type Fee = { pct: number; fixedCents: number }
+
+/**
+ * The fee a preset charges on a sale of `revenueCents` (item price × quantity + buyer shipping),
+ * with each site's tiers: eBay's per-order fee is $0.30 at $10 or less, Poshmark is a flat $2.95
+ * under $15, Facebook shipped is never under $0.80. Saved on the sale as fee_pct + fee_fixed_cents.
+ */
+export function feeFor(id: Platform | null | undefined, revenueCents: number): Fee {
+  const p = presetFor(id)
+  const rev = Math.max(0, revenueCents)
+  switch (p.id) {
+    case "ebay":
+      return { pct: p.pct, fixedCents: rev <= 1000 ? 30 : 40 }
+    case "poshmark":
+      return rev < 1500 ? { pct: 0, fixedCents: 295 } : { pct: p.pct, fixedCents: 0 }
+    case "facebook":
+      return rev > 0 && rev * p.pct < 80 ? { pct: 0, fixedCents: 80 } : { pct: p.pct, fixedCents: 0 }
+    default:
+      return { pct: p.pct, fixedCents: p.fixedCents }
+  }
+}
+
+/** "13.6% + $0.40", "$2.95", "10%", "no fee". */
+export function feeLabel({ pct, fixedCents }: Fee): string {
+  const parts: string[] = []
+  if (pct) parts.push(`${+(pct * 100).toFixed(2)}%`)
+  if (fixedCents) parts.push(`$${(fixedCents / 100).toFixed(2)}`)
+  return parts.length ? parts.join(" + ") : "no fee"
 }
 
 export type SaleInput = {

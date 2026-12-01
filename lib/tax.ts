@@ -84,7 +84,10 @@ export function salePlatform(item: Item): TaxPlatform {
     case "mercari_depop":
       return "mercari"
     case "poshmark_amz":
+    case "poshmark":
       return "poshmark"
+    case "depop":
+      return "depop"
     case "facebook":
       return "facebook"
     case "cash":

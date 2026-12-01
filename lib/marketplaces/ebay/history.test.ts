@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { historySince, noNewEbaySalesMessage, planEbayHistory } from "./history"
+import { historySince, noNewEbaySalesMessage, noNewSalesMessage, planEbayHistory } from "./history"
 import type { EbaySaleLine } from "./mapping"
 import { EbayError, isDeadRefreshToken } from "./client"
 
@@ -88,5 +88,15 @@ describe("isDeadRefreshToken", () => {
     expect(isDeadRefreshToken(new EbayError("client authentication failed", 401))).toBe(false) // our app key, not the seller
     expect(isDeadRefreshToken(new EbayError("Internal error", 500))).toBe(false)
     expect(isDeadRefreshToken(new Error("fetch failed"))).toBe(false)
+  })
+})
+
+describe("noNewSalesMessage (row 118)", () => {
+  const fmt = (iso: string) => iso.slice(0, 10)
+  it("says what was checked and where older sales come in", () => {
+    expect(noNewSalesMessage(null, 3, fmt)).toBe(
+      'No new sales. Checked 3 Poshmark listings: none sold since the last check. Poshmark and Mercari sales from before you imported your listings: use "Bring in sales FlipLedger missed" below.',
+    )
+    expect(noNewSalesMessage({ since: "2026-11-20T00:00:00Z", connectedAt: "2026-11-01T00:00:00Z" }, 0, fmt)).toMatch(/^No new eBay sales since 2026-11-20\. .* use "Bring in sales FlipLedger missed" below\.$/)
   })
 })

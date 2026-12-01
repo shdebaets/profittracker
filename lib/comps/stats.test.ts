@@ -55,7 +55,7 @@ describe("comps", () => {
   })
   it("profit after eBay fee and label", () => {
     const p = buyProfit(800, 3200)
-    expect(p.fees).toBe(Math.round(3200 * 0.1325))
+    expect(p.fees).toBe(Math.round(3200 * 0.136) + 40)
     expect(p.profit).toBe(3200 - p.fees - 600 - 800)
   })
 
