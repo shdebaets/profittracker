@@ -1,4 +1,5 @@
 import type { ItemCondition } from "@/lib/marketplaces/registry"
+import type { MarketplaceSale } from "@/lib/sales/untracked"
 import type { ImportCandidate } from "./plan"
 
 const USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
@@ -55,7 +56,7 @@ type PoshPost = {
   size_obj?: { display?: string }
   condition?: string
   price_amount?: { val?: string }
-  inventory?: { status?: string }
+  inventory?: { status?: string; status_changed_at?: string; size_quantities?: { quantity_sold?: number }[] }
   cover_shot?: { path_large?: string; url?: string }
   picture_url?: string
 }
@@ -130,4 +131,66 @@ export class PoshmarkClosetError extends Error {
     super(`Poshmark closet ${reason}`)
     this.reason = reason
   }
+}
+
+/**
+ * Sold listings on one page of a closet's sold filter (`?availability=sold_out`, public), and
+ * the cursor for the next page. The sold date is when the listing's inventory turned sold_out;
+ * the price is the listing price (an accepted offer may have been lower). Tracker row 118.
+ */
+export function parsePoshmarkSoldCloset(html: string): { sales: MarketplaceSale[]; nextMaxId: string | null } | null {
+  const state = jsonAfter(html, "__INITIAL_STATE__=") as { $_closet?: { listingsPostData?: { data?: PoshPost[]; more?: { next_max_id?: string } } } } | null
+  const posts = state?.$_closet?.listingsPostData
+  if (!posts?.data) return null
+  const sales: MarketplaceSale[] = []
+  for (const p of posts.data) {
+    if (!p.id || !/^[0-9a-f]{24}$/.test(p.id) || !p.title || p.inventory?.status !== "sold_out") continue
+    const price = Number(p.price_amount?.val)
+    const soldAt = p.inventory.status_changed_at && !Number.isNaN(Date.parse(p.inventory.status_changed_at)) ? new Date(p.inventory.status_changed_at).toISOString() : null
+    const sold = (p.inventory.size_quantities ?? []).reduce((n, q) => n + (Number(q.quantity_sold) || 0), 0)
+    sales.push({
+      marketplace: "poshmark",
+      externalId: p.id,
+      url: `https://poshmark.com/listing/${slug(p.title)}-${p.id}`,
+      title: p.title.trim().slice(0, 200),
+      priceCents: Number.isFinite(price) && price > 0 ? Math.round(price * 100) : null,
+      soldAt,
+      photoUrl: p.cover_shot?.path_large ? `https://${POSHMARK_PHOTO_HOST}/${p.cover_shot.path_large}` : (p.cover_shot?.url ?? p.picture_url ?? null),
+      quantity: Math.max(1, Math.min(100, sold)),
+    })
+  }
+  return { sales, nextMaxId: posts.more?.next_max_id || null }
+}
+
+/**
+ * Every sold listing in a public Poshmark closet, read the same way as fetchPoshmarkCloset
+ * (same page cap, poshmark.com only). Throws PoshmarkClosetError if the first page can't be read.
+ */
+export async function fetchPoshmarkSoldCloset(
+  username: string,
+  fetcher: typeof fetch = fetch,
+): Promise<{ sales: MarketplaceSale[]; complete: boolean }> {
+  const all = new Map<string, MarketplaceSale>()
+  let maxId: string | null = null
+  let complete = false
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const url: string = `https://poshmark.com/closet/${encodeURIComponent(username)}?availability=sold_out${maxId ? `&max_id=${encodeURIComponent(maxId)}` : ""}`
+    const res: Response = await fetcher(url, {
+      headers: { "user-agent": USER_AGENT, accept: "text/html", "accept-language": "en-US" },
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (page === 0 && res.status === 404) throw new PoshmarkClosetError("not_found")
+    const parsed: ReturnType<typeof parsePoshmarkSoldCloset> = res.ok ? parsePoshmarkSoldCloset(await res.text()) : null
+    if (!parsed) {
+      if (page === 0) throw new PoshmarkClosetError("blocked")
+      break
+    }
+    for (const s of parsed.sales) if (!all.has(s.externalId)) all.set(s.externalId, s)
+    if (!parsed.nextMaxId) {
+      complete = true
+      break
+    }
+    maxId = parsed.nextMaxId
+  }
+  return { sales: [...all.values()], complete }
 }

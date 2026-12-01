@@ -76,7 +76,7 @@ export async function checkPoshmarkListings(
     .order("checked_at", { ascending: true, nullsFirst: true })
     .limit(limit)
   if (error) throw error
-  if (!listings.length) return { sales: [], delisted: 0 }
+  if (!listings.length) return { sales: [], delisted: 0, checked: 0 }
 
   // Stamp first, so opening the app twice can't read the same pages twice.
   const { error: stampErr } = await db
@@ -89,5 +89,5 @@ export async function checkPoshmarkListings(
   const out = await applySaleChecks(saleCheckStore(db, admin), adapters, checks)
   console.info(`poshmark check: ${listings.length} listings, ${out.sales.length} sold, ${out.delisted} delisted, ${blocked} blocked`)
   if (blocked && blocked === listings.length) reportError(new Error("Poshmark blocked every sale check"), "poshmark check")
-  return out
+  return { ...out, checked: listings.length }
 }

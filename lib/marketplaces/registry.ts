@@ -45,7 +45,7 @@ export const MARKETPLACES: Marketplace[] = [
   {
     id: "depop", label: "Depop", short: "Depop", mode: "assisted",
     sellUrl: "https://www.depop.com/products/create/", manageUrl: "https://www.depop.com/",
-    feePreset: "mercari_depop", photoLimit: 4, badge: "bg-neutral-900 text-white",
+    feePreset: "depop", photoLimit: 4, badge: "bg-neutral-900 text-white",
   },
   {
     id: "vinted", label: "Vinted", short: "Vinted", mode: "assisted",
@@ -55,7 +55,7 @@ export const MARKETPLACES: Marketplace[] = [
   {
     id: "poshmark", label: "Poshmark", short: "Posh", mode: "assisted",
     sellUrl: "https://poshmark.com/create-listing", manageUrl: "https://poshmark.com/",
-    feePreset: "poshmark_amz", photoLimit: 16, badge: "bg-rose-800 text-white", extension: true, saleCheck: true,
+    feePreset: "poshmark", photoLimit: 16, badge: "bg-rose-800 text-white", extension: true, saleCheck: true,
   },
 ]
 

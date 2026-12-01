@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { listingKey, planImport, type ImportCandidate } from "./plan"
-import { fetchPoshmarkCloset, jsonAfter, parsePoshmarkCloset, poshmarkUsername } from "./poshmark"
+import { fetchPoshmarkCloset, fetchPoshmarkSoldCloset, jsonAfter, parsePoshmarkCloset, parsePoshmarkSoldCloset, poshmarkUsername } from "./poshmark"
 
 // Built to match the structure of real closet pages (checked 2026-11-03).
 const post = (id: string, over: Record<string, unknown> = {}) => ({
@@ -112,5 +112,42 @@ describe("import plan", () => {
     expect(plan.skip.map((x) => x.externalId)).toEqual([A])
     expect(plan.link.map((x) => [x.candidate.externalId, x.itemId])).toEqual([[B, "1"], ["m1", "2"]])
     expect(plan.create.map((x) => x.externalId)).toEqual(["m3", "m2"])
+  })
+})
+
+describe("Poshmark sold closet (row 118)", () => {
+  // Shape checked against a public closet's ?availability=sold_out page on 2026-11-30.
+  const sold = (id: string, at: string, over: Record<string, unknown> = {}) =>
+    post(id, { inventory: { status: "sold_out", status_changed_at: at, size_quantities: [{ quantity_sold: 1 }] }, ...over })
+
+  it("reads sold listings with their sold date, price and units", () => {
+    const page = closetPage([sold(A, "2026-11-20T10:00:00-08:00"), post(B), sold("bad", "2026-11-20T10:00:00-08:00")], "ENC_next")
+    expect(parsePoshmarkSoldCloset(page)).toEqual({
+      sales: [{
+        marketplace: "poshmark", externalId: A, url: `https://poshmark.com/listing/Nike-Tech-Fleece-Hoodie-${A}`,
+        title: "Nike Tech Fleece Hoodie", priceCents: 6500, soldAt: "2026-11-20T18:00:00.000Z",
+        photoUrl: `https://di2ponv0v5otw.cloudfront.net/posts/2026/10/23/${A}/l_x.jpeg`, quantity: 1,
+      }],
+      nextMaxId: "ENC_next",
+    })
+    expect(parsePoshmarkSoldCloset("<html>blocked</html>")).toBeNull()
+  })
+
+  it("counts units on multi-size listings and leaves a missing date empty", () => {
+    const multi = post(A, { inventory: { status: "sold_out", size_quantities: [{ quantity_sold: 2 }, { quantity_sold: 1 }] } })
+    expect(parsePoshmarkSoldCloset(closetPage([multi]))?.sales[0]).toMatchObject({ quantity: 3, soldAt: null })
+  })
+
+  it("pages through the sold filter on poshmark.com only", async () => {
+    const urls: string[] = []
+    const pages = [closetPage([sold(A, "2026-11-01T00:00:00Z")], "N2"), closetPage([sold(B, "2026-10-01T00:00:00Z")])]
+    const fetcher = (async (url: string) => {
+      urls.push(url)
+      return new Response(pages[urls.length - 1])
+    }) as unknown as typeof fetch
+    const out = await fetchPoshmarkSoldCloset("me", fetcher)
+    expect(out.complete).toBe(true)
+    expect(out.sales.map((s) => s.externalId)).toEqual([A, B])
+    expect(urls).toEqual(["https://poshmark.com/closet/me?availability=sold_out", "https://poshmark.com/closet/me?availability=sold_out&max_id=N2"])
   })
 })

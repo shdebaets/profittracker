@@ -43,7 +43,7 @@ describe("applySaleChecks", () => {
 
     expect(out).toEqual({ sales: ["poshmark"], delisted: 0 })
     expect(store.sell).toHaveBeenCalledWith("item", 1, expect.objectContaining({
-      sale_price_cents: 4500, fee_pct: 0.15, platform: "poshmark_amz", sold_at: NOW.toISOString(),
+      sale_price_cents: 4500, fee_pct: 0.2, fee_fixed_cents: 0, platform: "poshmark", sold_at: NOW.toISOString(),
     }))
     expect(status("poshmark")).toBe("sold")
     expect(status("mercari")).toBe("delist_pending")

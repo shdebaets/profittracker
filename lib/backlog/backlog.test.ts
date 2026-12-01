@@ -134,7 +134,7 @@ describe("guessMapping", () => {
 describe("platformFrom", () => {
   it("maps names and FlipLedger preset labels", () => {
     expect(platformFrom("eBay")).toEqual({ platform: "ebay", soldOn: "ebay" })
-    expect(platformFrom("Posh")).toEqual({ platform: "poshmark_amz", soldOn: "poshmark" })
+    expect(platformFrom("Posh")).toEqual({ platform: "poshmark", soldOn: "poshmark" })
     expect(platformFrom("FB Marketplace")).toEqual({ platform: "facebook", soldOn: "facebook" })
     expect(platformFrom("FB local pickup")).toEqual({ platform: "cash", soldOn: null })
     expect(platformFrom("13.25% eBay Std")).toEqual({ platform: "ebay", soldOn: "ebay" })
@@ -161,7 +161,7 @@ describe("mapItemRow", () => {
 
   it("uses the platform's fee rate when there's no fee", () => {
     const r = run(["Hoodie", "", "5", "", "2/3/2025", "40", "Poshmark", "", "", ""])
-    expect(r.ok && r.row).toMatchObject({ fee_pct: 0.15, fee_fixed_cents: 0, purchased_at: "2025-02-03T12:00:00.000Z" })
+    expect(r.ok && r.row).toMatchObject({ fee_pct: 0.2, fee_fixed_cents: 0, purchased_at: "2025-02-03T12:00:00.000Z" })
   })
 
   it("reads a fee rate", () => {

@@ -2,7 +2,7 @@
 // confirmed takedowns. Pure: persistence comes in through the store, like ./engine.ts.
 import { reportError } from "@/lib/errors"
 import { marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
-import { presetFor } from "@/lib/profit"
+import { feeFor } from "@/lib/profit"
 import type { ItemStatus, Listing } from "@/lib/types"
 import { recordSale, type Adapters, type CrosslistStore } from "./engine"
 
@@ -20,7 +20,7 @@ export type SaleCheckStore = CrosslistStore & {
   releaseSale(listing: Listing): Promise<void>
 }
 
-export type SaleCheckOutcome = { sales: MarketplaceId[]; delisted: number }
+export type SaleCheckOutcome = { sales: MarketplaceId[]; delisted: number; /** Listings whose pages were read (server Poshmark check). */ checked?: number }
 
 export async function applySaleChecks(
   store: SaleCheckStore,
@@ -45,7 +45,8 @@ export async function applySaleChecks(
     if (!(await store.claimSale(l, { unitCents: priceCents, soldAt: now.toISOString() }))) continue // already recorded
     if ((await store.itemStatus(l.item_id)) !== "inventory") continue // seller already marked it sold by hand
 
-    const fee = presetFor(marketplace(l.marketplace).feePreset)
+    const preset = marketplace(l.marketplace).feePreset
+    const fee = { id: preset, ...feeFor(preset, priceCents) }
     try {
       // These sites sell one unit per listing, so one sale ends this listing even if units remain.
       await recordSale(store, adapters, {

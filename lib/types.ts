@@ -2,7 +2,7 @@ import type { ItemCondition, MarketplaceId } from "./marketplaces/registry"
 import type { FilingStatus } from "./tax"
 
 export type ItemStatus = "inventory" | "sold" | "returned"
-export type Platform = "cash" | "card" | "mercari_depop" | "ebay" | "poshmark_amz" | "facebook" | "custom"
+export type Platform = "cash" | "card" | "mercari_depop" | "ebay" | "poshmark_amz" | "poshmark" | "depop" | "facebook" | "custom"
 
 export type Item = {
   id: string

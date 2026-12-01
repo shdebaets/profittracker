@@ -64,3 +64,18 @@ export function noNewEbaySalesMessage(since: string | null, connectedAt: string,
   const from = since ?? connectedAt
   return `No new eBay sales since ${fmt(from)}. FlipLedger brings in eBay sales made after you connected eBay (${fmt(connectedAt)}). For older ones, use "Bring in past eBay sales" in Settings → Marketplaces.`
 }
+
+/**
+ * Toast after "Sync sales now" finds nothing new anywhere (tracker row 118): says what was
+ * checked, and where older sales come in, so "no sales" doesn't read as broken.
+ */
+export function noNewSalesMessage(
+  ebay: { since: string | null; connectedAt: string } | null,
+  poshmarkChecked: number,
+  fmt: (iso: string) => string,
+): string {
+  const parts = [ebay ? noNewEbaySalesMessage(ebay.since, ebay.connectedAt, fmt) : "No new sales."]
+  if (poshmarkChecked) parts.push(`Checked ${poshmarkChecked} Poshmark listing${poshmarkChecked === 1 ? "" : "s"}: none sold since the last check.`)
+  parts.push(`Poshmark and Mercari sales from before you imported your listings: use "Bring in sales FlipLedger missed" below.`)
+  return parts.join(" ")
+}

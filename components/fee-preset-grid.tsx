@@ -1,31 +1,43 @@
 "use client"
 
 import { Tag } from "lucide-react"
-import { FEE_PRESETS } from "@/lib/profit"
+import { feeLabel, PICKABLE_PRESETS, presetFor, type Fee } from "@/lib/profit"
 import type { Platform } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+/** The seller's own fee: a percent and/or a flat dollar amount, as typed. */
+export function customFee(customPct: string, customFixed: string): Fee {
+  return {
+    pct: Math.min(1, Math.max(0, (Number(customPct) || 0) / 100)),
+    fixedCents: Math.max(0, Math.round((Number(customFixed) || 0) * 100)),
+  }
+}
+
 export function FeePresetGrid({
-  platform, onPlatform, customPct, onCustomPct, effectivePct,
+  platform, onPlatform, customPct, onCustomPct, customFixed, onCustomFixed, fee,
 }: {
   platform: Platform
   onPlatform: (p: Platform) => void
   customPct: string
   onCustomPct: (v: string) => void
-  effectivePct: number
+  /** Custom flat fee in dollars, as typed. */
+  customFixed: string
+  onCustomFixed: (v: string) => void
+  /** What this sale will be charged (after the preset's tiers). */
+  fee: Fee
 }) {
+  // A sale saved with an old preset still shows it as picked.
+  const presets = PICKABLE_PRESETS.some((p) => p.id === platform) ? PICKABLE_PRESETS : [...PICKABLE_PRESETS, presetFor(platform)]
   return (
     <div className="rounded-2xl border bg-card p-4">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-bold tracking-wide uppercase">
           <Tag className="size-4 text-muted-foreground" /> Platform & payment fee
         </p>
-        <span className="font-mono text-sm font-semibold text-brand">
-          {+(effectivePct * 100).toFixed(2)}%{platform === "card" ? " + $0.30" : ""}
-        </span>
+        <span className="font-mono text-sm font-semibold text-brand">{feeLabel(fee)}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {FEE_PRESETS.map((p) => (
+        {presets.map((p) => (
           <button
             key={p.id} type="button" onClick={() => onPlatform(p.id)}
             className={cn(
@@ -39,14 +51,29 @@ export function FeePresetGrid({
         ))}
       </div>
       {platform === "custom" && (
-        <label className="mt-3 flex h-12 items-center gap-2 rounded-xl border bg-muted/60 px-4">
-          <input
-            inputMode="decimal" placeholder="e.g. 12.9" value={customPct} autoFocus
-            onChange={(e) => onCustomPct(e.target.value.replace(/[^0-9.]/g, ""))}
-            className="w-full bg-transparent font-mono font-semibold outline-none"
-          />
-          <span className="font-mono text-muted-foreground">%</span>
-        </label>
+        <div className="mt-3 space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex h-12 items-center gap-2 rounded-xl border bg-muted/60 px-4">
+              <input
+                inputMode="decimal" placeholder="e.g. 12.9" value={customPct} aria-label="Fee percent"
+                onChange={(e) => onCustomPct(e.target.value.replace(/[^0-9.]/g, ""))}
+                className="w-full min-w-0 bg-transparent font-mono font-semibold outline-none"
+              />
+              <span className="font-mono text-muted-foreground">%</span>
+            </label>
+            <label className="flex h-12 items-center gap-2 rounded-xl border bg-muted/60 px-4">
+              <span className="font-mono text-muted-foreground">+$</span>
+              <input
+                inputMode="decimal" placeholder="0.00" value={customFixed} aria-label="Flat fee in dollars"
+                onChange={(e) => onCustomFixed(e.target.value.replace(/[^0-9.]/g, ""))}
+                className="w-full min-w-0 bg-transparent font-mono font-semibold outline-none"
+              />
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Type a percent, a dollar amount, or both. Know the exact fee you paid? Leave % empty and put it in $.
+          </p>
+        </div>
       )}
     </div>
   )
