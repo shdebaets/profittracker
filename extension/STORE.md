@@ -13,7 +13,7 @@ Bump `version` in `manifest.json` before every update; the store rejects a versi
 ## Store listing tab
 
 - **Name:** FlipLedger Lister (from the manifest)
-- **Summary:** from the manifest description
+- **Summary:** from the manifest description (132 characters at most, or the upload is refused; `pack:extension` checks it)
 - **Category:** Shopping (or Productivity → Tools)
 - **Language:** English
 - **Icon:** `extension/icons/icon-128.png`
