@@ -13,6 +13,15 @@ const root = resolve(import.meta.dirname, "..")
 const src = join(root, "extension")
 const manifest = JSON.parse(readFileSync(join(src, "manifest.json"), "utf8"))
 
+// The store refuses the upload when these are too long, so catch it here.
+for (const [field, max] of [["name", 75], ["description", 132]]) {
+  const length = (manifest[field] ?? "").length
+  if (length > max) {
+    console.error(`manifest.json "${field}" is ${length} characters; the Chrome Web Store allows ${max}.`)
+    process.exit(1)
+  }
+}
+
 const isLocal = (pattern) => /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(pattern)
 manifest.host_permissions = manifest.host_permissions.filter((p) => !isLocal(p))
 for (const script of manifest.content_scripts) script.matches = script.matches.filter((p) => !isLocal(p))
