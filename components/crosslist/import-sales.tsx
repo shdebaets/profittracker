@@ -6,7 +6,6 @@ import { toast } from "sonner"
 import { findPoshmarkSales, previewSales, recordSales, type SalesPreview } from "@/app/(app)/actions/import"
 import { Segmented, TextInput } from "@/components/fields"
 import { extensionCanImportSales, importSalesWithExtension, useExtension } from "@/lib/extension"
-import { EXTENSION_STORE_URL } from "@/lib/marketplaces/registry"
 import type { MarketplaceSale } from "@/lib/sales/untracked"
 import { GENERIC_ERROR } from "@/lib/errors"
 
@@ -145,8 +144,8 @@ export function ImportSales() {
             {can
               ? "Mercari needs this computer: the extension reads your sold items while you're logged in to Mercari in Chrome. It only reads; it doesn't change anything on Mercari."
               : ext.info
-                ? "Mercari needs the newest FlipLedger extension. Update it in chrome://extensions."
-                : <>Mercari needs the <a href={EXTENSION_STORE_URL} target="_blank" rel="noreferrer" className="font-semibold underline">FlipLedger Chrome extension</a> on a computer.</>}
+                ? `Mercari needs a newer FlipLedger extension than this one (${ext.info.version}). Chrome updates it by itself when a new version is out.`
+                : "Mercari needs the FlipLedger Chrome extension on a computer. Connect it at the top of Marketplaces, above."}
           </p>
           {busy && <p className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" /> {busy}</p>}
         </>

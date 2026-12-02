@@ -50,3 +50,5 @@ Bump `version` in `manifest.json` before every update; the store rejects a versi
 ## Distribution tab
 
 Public since 0.6.1 (Nov 2026): https://chromewebstore.google.com/detail/flipledger-lister/cagenhmfjlembnkfonjocdjjbdicimgp. The app links to it through `EXTENSION_STORE_URL` in `lib/marketplaces/registry.ts`. 0.6.0 was rejected for requesting `tabs` without using it.
+
+**The store was still on 0.6.1 on Dec 2, 2026.** That build doesn't run on profit.emoneydeals.com (tracker row 147), so upload the current version. After it goes live, check the version shown on the store page.

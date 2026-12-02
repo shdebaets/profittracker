@@ -22,6 +22,8 @@ describe("canonicalRedirect", () => {
   it("leaves /api on the old host", () => {
     expect(canonicalRedirect(at("/api/marketplaces/ebay/account-deletion"), old, canon, "production")).toBeNull()
     expect(canonicalRedirect(at("/api/p/1/2/a.jpg"), old, canon, "production")).toBeNull()
+    // The extension helper window only works on the old host (lib/extension-helper.ts).
+    expect(canonicalRedirect(at("/api/extension-connect"), old, canon, "production")).toBeNull()
   })
   it("moves the eBay OAuth callback to the new host so the session cookie is there", () => {
     expect(canonicalRedirect(at("/api/marketplaces/ebay/callback?code=c&state=s"), old, canon, "production")?.href).toBe(

@@ -48,7 +48,7 @@ export default function ExtensionGuidePage() {
           <li>Go to FlipLedger and log in. If it was already open, refresh the page.</li>
           <li>
             Check it worked: click the <b>gear icon</b> (top right) to open Settings, and scroll to <b>Marketplaces</b>. It should say{" "}
-            <b>Installed on this computer</b>. If it still shows an <b>Add to Chrome</b> button, refresh the page.
+            <b>Installed on this computer</b>. If it doesn&apos;t, click <b>Connect extension</b> there.
           </li>
         </Steps>
         <Tip>You never need to click the extension&apos;s icon in Chrome&apos;s toolbar. Everything starts from FlipLedger.</Tip>
@@ -129,6 +129,10 @@ export default function ExtensionGuidePage() {
         <dl className="flex flex-col gap-3">
           <Faq q="I don't see an Auto-fill button.">
             You&apos;re on a phone, in a browser other than Chrome, or the extension isn&apos;t installed. Do Part 1, then refresh FlipLedger.
+          </Faq>
+          <Faq q="I have the extension, but FlipLedger doesn't see it.">
+            Open an item → <b>Cross-list</b> → the marketplace, and click <b>Connect extension</b>. A small window opens: keep it open while
+            you list. If that doesn&apos;t work, FlipLedger tells you what to check.
           </Faq>
           <Faq q="The site opened but nothing filled in.">
             Make sure you&apos;re logged in to that site in this Chrome, close the tab, and click Auto-fill again.
