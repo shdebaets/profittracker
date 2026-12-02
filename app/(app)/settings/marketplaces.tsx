@@ -14,6 +14,7 @@ import { ImportSales } from "@/components/crosslist/import-sales"
 import { FieldLabel, MoneyInput, NativeSelect, Segmented, TextInput, Toggle } from "@/components/fields"
 import { formatDate, relativeTime } from "@/lib/dates"
 import { noNewSalesMessage } from "@/lib/marketplaces/ebay/history"
+import { ExtensionHelp } from "@/components/crosslist/extension-help"
 import { autoDelistEnabled, autoPublishEnabled, setAutoDelist, setAutoPublish, useExtension } from "@/lib/extension"
 import {
   AD_RATE_DEFAULT, AD_RATE_MAX, AD_RATE_MIN, canPromote, missingPolicies, normalizeAdRate, setupGaps,
@@ -156,17 +157,23 @@ function ExtensionInstall() {
   const guide = <a href="/extension" target="_blank" className="text-sm font-semibold underline">How to use it</a>
   if (ext.info) {
     return (
-      <p className="mt-2 flex flex-wrap items-center gap-x-3 text-xs font-semibold text-muted-foreground">
-        Installed on this computer (version {ext.info.version}). {guide}
-      </p>
+      <div className="mt-2 flex flex-col gap-1">
+        <p className="flex flex-wrap items-center gap-x-3 text-xs font-semibold text-muted-foreground">
+          Installed on this computer (version {ext.info.version}). {guide}
+        </p>
+        <ExtensionHelp ext={ext} />
+      </div>
     )
   }
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-3">
-      <a href={EXTENSION_STORE_URL} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-xl border bg-card px-3 text-sm font-semibold">
-        <ExternalLink className="size-4" /> Add to Chrome
-      </a>
-      {guide}
+    <div className="mt-2 flex flex-col gap-3">
+      <ExtensionHelp ext={ext} />
+      <div className="flex flex-wrap items-center gap-3">
+        <a href={EXTENSION_STORE_URL} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-xl border bg-card px-3 text-sm font-semibold">
+          <ExternalLink className="size-4" /> Add to Chrome
+        </a>
+        {guide}
+      </div>
     </div>
   )
 }

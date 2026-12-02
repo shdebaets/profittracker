@@ -2,6 +2,8 @@ import type { Platform } from "@/lib/types"
 
 /** Where sellers install the FlipLedger Chrome extension (guide at /extension). */
 export const EXTENSION_STORE_URL = "https://chromewebstore.google.com/detail/flipledger-lister/cagenhmfjlembnkfonjocdjjbdicimgp"
+/** The app's old address: the only place the Web Store's 0.6.1 build runs (lib/extension-helper.ts). */
+export const EXTENSION_HELPER_ORIGIN = "https://profittracker-iye3.vercel.app"
 
 export type MarketplaceId = "ebay" | "mercari" | "facebook" | "depop" | "vinted" | "poshmark" | "etsy"
 

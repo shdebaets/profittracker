@@ -16,7 +16,8 @@ import { readSheetStore, writeSheetStore } from "@/components/entry/sheet-storag
 import { FieldLabel, MoneyInput, NativeSelect, TextInput, Toggle } from "@/components/fields"
 import type { Aspect, CategorySuggestion, ConditionOption } from "@/lib/marketplaces/ebay/adapter"
 import { AD_RATE_MAX, AD_RATE_MIN, defaultConditionId, normalizeAdRate } from "@/lib/marketplaces/ebay/mapping"
-import { EXTENSION_STORE_URL, ITEM_CONDITIONS, MARKETPLACES, type ItemCondition, type Marketplace } from "@/lib/marketplaces/registry"
+import { ITEM_CONDITIONS, MARKETPLACES, type ItemCondition, type Marketplace } from "@/lib/marketplaces/registry"
+import { ExtensionHelp } from "@/components/crosslist/extension-help"
 import { delistWithExtension, editWithExtension, extensionCanEdit, listWithExtension, useExtension } from "@/lib/extension"
 import { centsToInput, formatCents, toCents } from "@/lib/money"
 import { aiHintsFrom, ebayCategoryQuery, prefillAspects, readHints, type AiHints } from "@/lib/ai/hints"
@@ -539,15 +540,10 @@ function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marke
       ) : (
         <p className="text-sm text-muted-foreground">
           {m.label} has no public listing API, so you post it and FlipLedger keeps track. When the item sells anywhere, you&apos;ll get a reminder to take this one down.
-          {m.extension && (
-            <>
-              {" "}On a computer, the{" "}
-              <a href={EXTENSION_STORE_URL} target="_blank" rel="noreferrer" className="font-semibold underline">FlipLedger Chrome extension</a>
-              {" "}can fill it in for you.
-            </>
-          )}
+          {m.extension && " On a computer, the FlipLedger Chrome extension can fill it in for you."}
         </p>
       )}
+      {m.extension && <ExtensionHelp ext={ext} />}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={sharePhotos} disabled={!files?.length} className={cn(btn, "col-span-2 disabled:opacity-50")}>
           {files === null && photos.length ? <Loader2 className="size-4 animate-spin" /> : <Images className="size-4" />}

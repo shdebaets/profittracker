@@ -1,13 +1,14 @@
 "use client"
 
 // Talks to the FlipLedger Chrome extension (extension/ in this repo) through
-// window.postMessage. The extension's content script on this site relays to it.
+// window.postMessage. The extension's content script on this site relays to it
+// (or, for the old Web Store build, the helper window does: lib/extension-helper.ts).
 import { useEffect, useState } from "react"
+import { listenForHelper, sendToExtension } from "@/lib/extension-helper"
 import type { ImportCandidate } from "@/lib/import/plan"
 import type { MarketplaceId } from "@/lib/marketplaces/registry"
 import type { MarketplaceSale } from "@/lib/sales/untracked"
 
-const APP_SOURCE = "flipledger-app"
 const EXT_SOURCE = "flipledger-ext"
 
 export type ExtListing = {
@@ -32,7 +33,12 @@ export type ExtResult =
   | { type: "OFFERED"; jobId: string; marketplace: MarketplaceId; listingId: string; itemId: string; offerCents: number }
   | { type: "ERROR"; jobId?: string; marketplace?: MarketplaceId; error: string }
 
-type ExtInfo = { version: string; marketplaces: MarketplaceId[] }
+type ExtInfo = {
+  version: string
+  marketplaces: MarketplaceId[]
+  /** Reached through the helper window, which has to stay open. */
+  helper: boolean
+}
 
 /** Jobs started from this tab, so a LISTED result can be saved with its price. */
 export const pendingJobs = new Map<string, { priceCents: number | null }>()
@@ -40,18 +46,24 @@ export const pendingJobs = new Map<string, { priceCents: number | null }>()
 /** The installed extension (version + supported marketplaces), or null. */
 export function useExtension() {
   const [info, setInfo] = useState<ExtInfo | null>(null)
+  /** The extension was updated while this page was open: it can't be used until a reload. */
+  const [stale, setStale] = useState(false)
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (e.source !== window || e.data?.source !== EXT_SOURCE || e.data.type !== "READY") return
-      setInfo({ version: e.data.version, marketplaces: e.data.marketplaces ?? [] })
+      if (e.source !== window || e.data?.source !== EXT_SOURCE) return
+      if (e.data.type === "READY") setInfo({ version: e.data.version, marketplaces: e.data.marketplaces ?? [], helper: e.data.helper === true })
+      else if (e.data.type === "GONE" || e.data.type === "STALE") setInfo(null)
+      if (e.data.type === "STALE") setStale(true)
     }
+    listenForHelper()
     window.addEventListener("message", onMsg)
     // The content script may have announced itself before we mounted; ask again.
-    window.postMessage({ source: APP_SOURCE, type: "PING" }, location.origin)
+    sendToExtension({ type: "PING" })
     return () => window.removeEventListener("message", onMsg)
   }, [])
   return {
     info,
+    stale,
     supports: (m: MarketplaceId) => !!info?.marketplaces.includes(m),
   }
 }
@@ -60,14 +72,14 @@ export function listWithExtension(marketplace: MarketplaceId, listing: ExtListin
   const jobId = crypto.randomUUID()
   pendingJobs.set(jobId, { priceCents: listing.priceCents })
   const autoPublish = autoPublishEnabled() && extensionAtLeast(5)
-  window.postMessage({ source: APP_SOURCE, type: "LIST", jobId, marketplace, listing, autoPublish }, location.origin)
+  sendToExtension({ type: "LIST", jobId, marketplace, listing, autoPublish })
 }
 
 export function delistWithExtension(
   marketplace: MarketplaceId,
   job: { listingId: string; itemId: string; url: string | null; title: string; auto?: boolean },
 ) {
-  window.postMessage({ source: APP_SOURCE, type: "DELIST", jobId: crypto.randomUUID(), marketplace, ...job }, location.origin)
+  sendToExtension({ type: "DELIST", jobId: crypto.randomUUID(), marketplace, ...job })
 }
 
 /** Edit once, update everywhere on a site with no API: the extension fills the changes on its edit page. */
@@ -83,7 +95,7 @@ export function editWithExtension(
     photoUrls?: string[]
   },
 ) {
-  window.postMessage({ source: APP_SOURCE, type: "EDIT", jobId: crypto.randomUUID(), marketplace, ...job }, location.origin)
+  sendToExtension({ type: "EDIT", jobId: crypto.randomUUID(), marketplace, ...job })
 }
 
 /** Smart Offers on Poshmark/Mercari: the extension opens the listing and fills the offer form; the seller sends it. */
@@ -91,7 +103,7 @@ export function offerWithExtension(
   marketplace: MarketplaceId,
   job: { listingId: string; itemId: string; url: string; title: string; offerCents: number },
 ) {
-  window.postMessage({ source: APP_SOURCE, type: "OFFER", jobId: crypto.randomUUID(), marketplace, ...job }, location.origin)
+  sendToExtension({ type: "OFFER", jobId: crypto.randomUUID(), marketplace, ...job })
 }
 
 /** Filling offers arrived in extension 0.9.0, with edits. */
@@ -133,7 +145,7 @@ export function checkSalesWithExtension(listings: { listingId: string; marketpla
     }
     const timer = setTimeout(() => finish(null), 60_000)
     window.addEventListener("message", onMsg)
-    window.postMessage({ source: APP_SOURCE, type: "CHECK_SALES", jobId, listings }, location.origin)
+    sendToExtension({ type: "CHECK_SALES", jobId, listings })
   })
 }
 
@@ -201,7 +213,7 @@ export function importWithExtension(marketplace: "mercari"): Promise<{ ok: true;
     }
     const timer = setTimeout(() => finish({ ok: false, error: "The extension took too long. Try again with Mercari open in Chrome." }), 5 * 60_000)
     window.addEventListener("message", onMsg)
-    window.postMessage({ source: APP_SOURCE, type: "IMPORT", jobId, marketplace }, location.origin)
+    sendToExtension({ type: "IMPORT", jobId, marketplace })
   })
 }
 
@@ -226,7 +238,7 @@ export function importSalesWithExtension(marketplace: "mercari"): Promise<{ ok: 
     }
     const timer = setTimeout(() => finish({ ok: false, error: "The extension took too long. Try again with Mercari open in Chrome." }), 5 * 60_000)
     window.addEventListener("message", onMsg)
-    window.postMessage({ source: APP_SOURCE, type: "IMPORT_SALES", jobId, marketplace }, location.origin)
+    sendToExtension({ type: "IMPORT_SALES", jobId, marketplace })
   })
 }
 
@@ -274,6 +286,6 @@ export function collectSoldWithExtension(
     }
     const timer = setTimeout(() => finish({ ok: false, error: "eBay didn't show its sold listings. Since July 2026 eBay only shows them to signed-in members: sign in at ebay.com in this Chrome, then try again." }), 45_000)
     window.addEventListener("message", onMsg)
-    window.postMessage({ source: APP_SOURCE, type: "COMPS", jobId, query, phrase: phrase ?? query, page }, location.origin)
+    sendToExtension({ type: "COMPS", jobId, query, phrase: phrase ?? query, page })
   })
 }
