@@ -58,20 +58,24 @@ export async function fetchSaleChecks(
 
 /**
  * Check Poshmark listings not checked in the last `staleMs` and record what changed.
- * `db` decides whose: a user client sees that user's listings (RLS), the admin client everyone's.
+ * `db` decides whose: a user client sees that user's listings (RLS), the admin client everyone's,
+ * or only `userIds` when given (the cron passes members; an empty list checks nothing).
  */
 export async function checkPoshmarkListings(
   db: SupabaseClient,
   admin: SupabaseClient,
-  { staleMs, limit }: { staleMs: number; limit: number },
+  { staleMs, limit, userIds }: { staleMs: number; limit: number; userIds?: string[] },
 ): Promise<SaleCheckOutcome> {
+  if (userIds && !userIds.length) return { sales: [], delisted: 0, checked: 0 }
   const cutoff = new Date(Date.now() - staleMs).toISOString()
-  const { data: listings, error } = await db
+  let query = db
     .from("marketplace_listings")
     .select("id, external_url")
     .eq("marketplace", "poshmark")
     .in("status", ["active", "delist_pending"])
     .not("external_url", "is", null)
+  if (userIds) query = query.in("user_id", userIds)
+  const { data: listings, error } = await query
     .or(`checked_at.is.null,checked_at.lt.${cutoff}`)
     .order("checked_at", { ascending: true, nullsFirst: true })
     .limit(limit)

@@ -6,11 +6,15 @@ import { settleAllOffers } from "@/lib/offers-settle-run"
 import { runSmartOffers } from "@/lib/marketplaces/ebay/offers"
 import { syncEbaySales } from "@/lib/marketplaces/ebay/sync"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { hasCrosslistAccess } from "@/lib/whop/access"
+import { cronMemberLookup, onlyMembers } from "@/lib/whop/members"
 
 export const maxDuration = 300
 
-/** Vercel Cron, daily: new marketplace sales, Smart Offers and their outcomes, monthly leaderboard badges, tracked products. */
+/**
+ * Vercel Cron, daily: new marketplace sales, Smart Offers and their outcomes, monthly leaderboard badges, tracked products.
+ * Sales only sync for members (row 171): FlipLedger is paid, and syncing a non-member's sales kept
+ * tracking their profit for free. Their history stays, and eBay catches up from `last_synced_at` when they join again.
+ */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
@@ -21,28 +25,39 @@ export async function GET(request: NextRequest) {
   const { data: accounts, error } = await admin.from("marketplace_accounts").select("user_id").eq("marketplace", "ebay")
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  let sales = 0, offers = 0
+  const isMember = cronMemberLookup(admin)
+  let sales = 0, offers = 0, skipped = 0
   const failures: string[] = []
   for (const a of accounts ?? []) {
+    if (!(await isMember(a.user_id))) {
+      skipped++
+      continue
+    }
     try {
       sales += (await syncEbaySales(admin, a.user_id)).sales
     } catch (e) {
       failures.push(a.user_id)
       console.error("sync-sales failed for", a.user_id, e)
     }
-    // Smart Offers after the sale sync, so nothing that just sold gets an offer. Cross-Lister only:
-    // sales keep syncing for lapsed members, but their offers stop.
+    // Smart Offers after the sale sync, so nothing that just sold gets an offer.
     try {
-      const { data: u } = await admin.auth.admin.getUserById(a.user_id)
-      if (await hasCrosslistAccess(a.user_id, u.user?.email ?? "")) offers += (await runSmartOffers(admin, a.user_id)).sent
+      offers += (await runSmartOffers(admin, a.user_id)).sent
     } catch (e) {
       console.error("smart offers failed for", a.user_id, e)
     }
   }
-  // Poshmark: everyone's listings not already checked in the last hour.
+  // Poshmark: members' listings not already checked in the last hour.
   let poshmark = 0
   try {
-    poshmark = (await checkPoshmarkListings(admin, admin, { staleMs: 60 * 60_000, limit: 500 })).sales.length
+    const { data: owners, error: ownersErr } = await admin
+      .from("marketplace_listings")
+      .select("user_id")
+      .eq("marketplace", "poshmark")
+      .in("status", ["active", "delist_pending"])
+      .not("external_url", "is", null)
+    if (ownersErr) throw ownersErr
+    const userIds = await onlyMembers((owners ?? []).map((o) => o.user_id), isMember)
+    poshmark = (await checkPoshmarkListings(admin, admin, { staleMs: 60 * 60_000, limit: 500, userIds })).sales.length
   } catch (e) {
     failures.push("poshmark")
     console.error("sync-sales: poshmark check failed", e)
@@ -71,5 +86,5 @@ export async function GET(request: NextRequest) {
     failures.push("tracked")
     console.error("sync-sales: tracked products failed", e)
   }
-  return NextResponse.json({ accounts: accounts?.length ?? 0, sales, offers, poshmark, settled, badges, tracked, failures: failures.length })
+  return NextResponse.json({ accounts: accounts?.length ?? 0, skipped, sales, offers, poshmark, settled, badges, tracked, failures: failures.length })
 }
