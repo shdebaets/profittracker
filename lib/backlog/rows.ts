@@ -61,7 +61,8 @@ export function platformFrom(raw: string): { platform: Platform; soldOn: Marketp
   const has = (re: RegExp) => re.test(t)
   // FlipLedger's old shared label ("10% Depop/Mercari", before row 119) can't tell the two apart.
   if (has(/depop\/mercari|mercari\/depop/)) return { platform: "mercari_depop", soldOn: null }
-  if (has(/local|cash|in person|in-person|craigslist|offer ?up|garage|yard sale|pick ?up|meet ?up/)) return { platform: "cash", soldOn: null }
+  if (has(/offer ?up/)) return { platform: "cash", soldOn: "offerup" }
+  if (has(/local|cash|in person|in-person|craigslist|garage|yard sale|pick ?up|meet ?up/)) return { platform: "cash", soldOn: null }
   if (has(/ebay/)) return { platform: "ebay", soldOn: "ebay" }
   if (has(/posh/)) return { platform: "poshmark", soldOn: "poshmark" }
   if (has(/mercari/)) return { platform: "mercari_depop", soldOn: "mercari" }

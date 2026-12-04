@@ -5,7 +5,7 @@ export const EXTENSION_STORE_URL = "https://chromewebstore.google.com/detail/fli
 /** The app's old address: the only place the Web Store's 0.6.1 build runs (lib/extension-helper.ts). */
 export const EXTENSION_HELPER_ORIGIN = "https://profittracker-iye3.vercel.app"
 
-export type MarketplaceId = "ebay" | "mercari" | "facebook" | "depop" | "vinted" | "poshmark" | "etsy"
+export type MarketplaceId = "ebay" | "mercari" | "facebook" | "depop" | "vinted" | "poshmark" | "etsy" | "offerup"
 
 export type Marketplace = {
   id: MarketplaceId
@@ -58,6 +58,13 @@ export const MARKETPLACES: Marketplace[] = [
     id: "poshmark", label: "Poshmark", short: "Posh", mode: "assisted",
     sellUrl: "https://poshmark.com/create-listing", manageUrl: "https://poshmark.com/",
     feePreset: "poshmark", photoLimit: 16, badge: "bg-rose-800 text-white", extension: true, saleCheck: true,
+  },
+  {
+    // Tracker row 186 (Dec 2026): local pickup only, so no selling fee ("cash" preset).
+    // sellUrl is unconfirmed: OfferUp only opens from the US, so check it with a US account.
+    id: "offerup", label: "OfferUp", short: "OfferUp", mode: "assisted",
+    sellUrl: "https://offerup.com/post", manageUrl: "https://offerup.com/",
+    feePreset: "cash", photoLimit: 12, badge: "bg-emerald-600 text-white",
   },
 ]
 

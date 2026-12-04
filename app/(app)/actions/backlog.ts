@@ -78,7 +78,7 @@ const itemSchema = z
     fee_fixed_cents: cents,
     sales_tax_cents: cents,
     platform: z.enum(["cash", "card", "mercari_depop", "ebay", "poshmark_amz", "poshmark", "depop", "facebook", "custom"]).nullable(),
-    sold_on: z.enum(["ebay", "mercari", "facebook", "depop", "vinted", "poshmark", "etsy"]).nullable(),
+    sold_on: z.enum(["ebay", "mercari", "facebook", "depop", "vinted", "poshmark", "etsy", "offerup"]).nullable(),
     sold_at: iso.nullable(),
     shipped_at: iso.nullable(),
     import_ref: ref,

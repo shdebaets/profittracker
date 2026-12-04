@@ -29,7 +29,7 @@ import { fail, type ActionResult } from "./result"
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 const cents = z.number().int().min(0).max(100_000_000)
-const assistedId = z.enum(["mercari", "facebook", "depop", "vinted", "poshmark"])
+const assistedId = z.enum(["mercari", "facebook", "depop", "vinted", "poshmark", "offerup"])
 
 function done(): ActionResult {
   revalidatePath("/", "layout")

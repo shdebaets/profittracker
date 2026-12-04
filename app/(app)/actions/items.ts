@@ -24,7 +24,7 @@ export async function loadItem(id: string): Promise<Item | null> {
 
 const cents = z.number().int().min(0).max(100_000_000)
 const platform = z.enum(["cash", "card", "mercari_depop", "ebay", "poshmark_amz", "poshmark", "depop", "facebook", "custom"])
-const marketplaceId = z.enum(["ebay", "mercari", "facebook", "depop", "vinted", "poshmark", "etsy"])
+const marketplaceId = z.enum(["ebay", "mercari", "facebook", "depop", "vinted", "poshmark", "etsy", "offerup"])
 
 const saleFields = z.object({
   salePriceCents: cents,
