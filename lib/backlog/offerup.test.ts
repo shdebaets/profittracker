@@ -11,5 +11,6 @@ describe("OfferUp", () => {
   })
   it("is an assisted marketplace with no fee", () => {
     expect(marketplace("offerup")).toMatchObject({ mode: "assisted", feePreset: "cash" })
+    expect(marketplace("offerup").warning).toMatch(/own risk/)
   })
 })

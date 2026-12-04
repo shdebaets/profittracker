@@ -146,6 +146,9 @@ export function MarketplacesSettings({
         <p className="mt-2 text-xs text-muted-foreground">
           FlipLedger gives you the photos and text to paste, tracks where each item is listed, and tells you what to delist when it sells.
         </p>
+        {MARKETPLACES.filter((m) => m.warning).map((m) => (
+          <p key={m.id} className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{m.warning}</p>
+        ))}
       </div>
     </section>
   )

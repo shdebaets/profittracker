@@ -26,6 +26,8 @@ export type Marketplace = {
   saleCheck?: true
   /** Tailwind classes for the badge. */
   badge: string
+  /** A caution shown wherever the member lists here. */
+  warning?: string
 }
 
 export const MARKETPLACES: Marketplace[] = [
@@ -65,6 +67,7 @@ export const MARKETPLACES: Marketplace[] = [
     id: "offerup", label: "OfferUp", short: "OfferUp", mode: "assisted",
     sellUrl: "https://offerup.com/post", manageUrl: "https://offerup.com/",
     feePreset: "cash", photoLimit: 12, badge: "bg-emerald-600 text-white",
+    warning: "OfferUp's rules discourage posting with outside tools. Using the extension on OfferUp is at your own risk to your OfferUp account. Local pickup only.",
   },
 ]
 
