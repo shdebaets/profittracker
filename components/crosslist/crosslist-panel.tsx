@@ -20,6 +20,7 @@ import { ITEM_CONDITIONS, MARKETPLACES, type ItemCondition, type Marketplace } f
 import { ExtensionHelp } from "@/components/crosslist/extension-help"
 import { delistWithExtension, editWithExtension, extensionCanEdit, listWithExtension, useExtension } from "@/lib/extension"
 import { centsToInput, formatCents, toCents } from "@/lib/money"
+import { missingDetails } from "@/lib/crosslist/readiness"
 import { aiHintsFrom, ebayCategoryQuery, prefillAspects, readHints, type AiHints } from "@/lib/ai/hints"
 import type { Item, Listing } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -263,7 +264,7 @@ function RowShell({
   )
 }
 
-function Chip({ tone, children }: { tone: "live" | "warn" | "muted"; children: React.ReactNode }) {
+function Chip({ tone, children }: { tone: "live" | "warn" | "muted" | "ready"; children: React.ReactNode }) {
   return (
     <span
       className={cn(
@@ -271,6 +272,7 @@ function Chip({ tone, children }: { tone: "live" | "warn" | "muted"; children: R
         tone === "live" && "bg-profit-soft text-profit",
         tone === "warn" && "bg-loss/15 text-loss",
         tone === "muted" && "bg-muted text-muted-foreground",
+        tone === "ready" && "bg-brand-soft text-brand",
       )}
     >
       {children}
@@ -278,7 +280,9 @@ function Chip({ tone, children }: { tone: "live" | "warn" | "muted"; children: R
   )
 }
 
-function statusChip(l?: Listing) {
+/** Before it's listed: "Ready to list" or how many details are left (row 232). */
+function statusChip(l?: Listing, missing?: string[]) {
+  if (!l && missing) return missing.length ? <Chip tone="muted">{missing.length} field{missing.length === 1 ? "" : "s"} left</Chip> : <Chip tone="ready">Ready to list</Chip>
   if (!l) return <Chip tone="muted">Not listed</Chip>
   switch (l.status) {
     case "active": return <Chip tone="live">Live{l.price_cents ? ` · ${formatCents(l.price_cents)}` : ""}</Chip>
@@ -447,6 +451,13 @@ function SyncNotice({ listing, m, url, title, photoUrls }: { listing: Listing; m
 
 // ---------- Assisted marketplaces (no API): photo + copy kit, then the user confirms ----------
 
+const missingFor = (item: Item, draft: Draft) =>
+  missingDetails({ photos: item.photo_urls.length, title: draft.title, description: draft.description, price: draft.price, condition: draft.condition })
+
+function StillNeeded({ missing }: { missing: string[] }) {
+  return <p className="text-sm text-loss">Still needed in Listing details: {missing.join(", ")}</p>
+}
+
 function AssistedRow({
   item, m, listing, draft, saveDraft, hints,
 }: {
@@ -460,8 +471,10 @@ function AssistedRow({
   const needsAttention = listing?.status === "delist_pending"
   const [open, setOpen] = useState(needsAttention)
   const live = listing && ["active", "delist_pending", "error"].includes(listing.status)
+  const missing = item.status === "inventory" ? missingFor(item, draft) : undefined
   return (
-    <RowShell m={m} status={statusChip(listing)} open={open} onToggle={() => setOpen((o) => !o)}>
+    <RowShell m={m} status={statusChip(listing, missing)} open={open} onToggle={() => setOpen((o) => !o)}>
+      {!listing && missing && missing.length > 0 && <StillNeeded missing={missing} />}
       {live ? <LiveActions listing={listing} m={m} title={item.title ?? ""} photoUrls={item.photo_urls} /> : item.status === "inventory" && <ListingKit item={item} m={m} draft={draft} saveDraft={saveDraft} hints={hints} />}
     </RowShell>
   )
@@ -534,7 +547,7 @@ function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marke
             <Wand2 className="size-4" /> Auto-fill on {m.short}
           </button>
           <p className="text-xs text-muted-foreground">
-            The FlipLedger extension opens {m.label}, fills in your photos and details, and picks a category when it can tell from the title. You check it and click Publish; it records the listing here. Or do it by hand below.
+            Auto-fill opens {m.label} in a new tab and fills in your photos and details there, with a category when it can tell from the title. You check it and click Publish on {m.label}; FlipLedger then marks it listed here. Or do it by hand below.
           </p>
         </>
       ) : (
@@ -623,8 +636,10 @@ function EbayRow({
     )
   else body = <EbayPublish item={item} draft={draft} saveDraft={saveDraft} status={status} hints={hints} />
 
+  // Readiness only once eBay itself is set up; until then the row says what eBay needs.
+  const missing = item.status === "inventory" && status?.connected && !status.gaps.length ? missingFor(item, draft) : undefined
   return (
-    <RowShell m={m} status={statusChip(listing)} open={open} onToggle={() => setOpen((o) => !o)}>
+    <RowShell m={m} status={statusChip(listing, missing)} open={open} onToggle={() => setOpen((o) => !o)}>
       {body}
     </RowShell>
   )
