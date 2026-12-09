@@ -41,7 +41,11 @@ describe("applySaleChecks", () => {
     const adapter = ebay()
     const out = await applySaleChecks(store, { ebay: adapter }, [check("poshmark", "sold", 4500)], NOW)
 
-    expect(out).toEqual({ sales: ["poshmark"], delisted: 0 })
+    expect(out).toEqual({
+      sales: ["poshmark"], delisted: 0,
+      // Row 258: Mercari still has to come down, so the background check sends a push.
+      alerts: [{ userId: "u", itemId: "item", soldOn: "poshmark", outcome: { needsDelist: ["mercari"], failed: [] } }],
+    })
     expect(store.sell).toHaveBeenCalledWith("item", 1, expect.objectContaining({
       sale_price_cents: 4500, fee_pct: 0.2, fee_fixed_cents: 0, platform: "poshmark", sold_at: NOW.toISOString(),
     }))
@@ -49,6 +53,12 @@ describe("applySaleChecks", () => {
     expect(status("mercari")).toBe("delist_pending")
     expect(adapter.end).toHaveBeenCalled()
     expect(status("ebay")).toBe("delisted")
+  })
+
+  it("raises no delist alert when nothing else is listed (row 258)", async () => {
+    const { store } = fakeStore([listing("poshmark")])
+    const out = await applySaleChecks(store, {}, [check("poshmark", "sold", 4500)], NOW)
+    expect(out.alerts).toEqual([])
   })
 
   it("falls back to the listing's own price", async () => {
@@ -82,7 +92,7 @@ describe("applySaleChecks", () => {
   it("confirms a pending delist once the listing is gone", async () => {
     const { store, status } = fakeStore([listing("mercari", "delist_pending"), listing("poshmark", "delist_pending")])
     const out = await applySaleChecks(store, {}, [check("mercari", "unavailable"), check("poshmark", "available")], NOW)
-    expect(out).toEqual({ sales: [], delisted: 1 })
+    expect(out).toEqual({ sales: [], delisted: 1, alerts: [] })
     expect(status("mercari")).toBe("delisted")
     expect(status("poshmark")).toBe("delist_pending")
     expect(store.sell).not.toHaveBeenCalled()
@@ -91,7 +101,7 @@ describe("applySaleChecks", () => {
   it("ignores live, unknown and unsupported-marketplace results", async () => {
     const { store } = fakeStore([listing("poshmark"), listing("facebook"), listing("mercari")])
     const out = await applySaleChecks(store, {}, [check("poshmark", "available"), check("facebook", "sold"), check("mercari", "unknown")], NOW)
-    expect(out).toEqual({ sales: [], delisted: 0 })
+    expect(out).toEqual({ sales: [], delisted: 0, alerts: [] })
     expect(store.sell).not.toHaveBeenCalled()
   })
 

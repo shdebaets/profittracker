@@ -1,6 +1,8 @@
 import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { applySaleChecks, type SaleCheck, type SaleCheckOutcome } from "@/lib/crosslist/assisted-sales"
+import { delistPush } from "@/lib/crosslist/delist-notify"
+import { pushToUser } from "@/lib/push/send"
 import { adapters, saleCheckStore } from "@/lib/crosslist/store"
 import { reportError } from "@/lib/errors"
 import { saleStatus } from "./sale-status"
@@ -91,6 +93,13 @@ export async function checkPoshmarkListings(
 
   const { checks, blocked } = await fetchSaleChecks(listings)
   const out = await applySaleChecks(saleCheckStore(db, admin), adapters, checks)
+  // Row 258: tell sellers right away when a sale left listings to take down elsewhere.
+  // Only from the background check (admin client); a seller opening the app already sees the to-do box.
+  for (const al of db === admin ? out.alerts ?? [] : []) {
+    const { data: item } = await admin.from("items").select("title").eq("id", al.itemId).maybeSingle()
+    const msg = delistPush(al.soldOn, al.outcome, item?.title, al.itemId)
+    if (msg) await pushToUser(admin, al.userId, msg).catch((e) => console.error("delist push failed", e))
+  }
   console.info(`poshmark check: ${listings.length} listings, ${out.sales.length} sold, ${out.delisted} delisted, ${blocked} blocked`)
   if (blocked && blocked === listings.length) reportError(new Error("Poshmark blocked every sale check"), "poshmark check")
   return { ...out, checked: listings.length }
