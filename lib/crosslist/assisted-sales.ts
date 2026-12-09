@@ -4,7 +4,7 @@ import { reportError } from "@/lib/errors"
 import { marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
 import { feeFor } from "@/lib/profit"
 import type { ItemStatus, Listing } from "@/lib/types"
-import { recordSale, type Adapters, type CrosslistStore } from "./engine"
+import { recordSale, type Adapters, type CrosslistStore, type TakedownOutcome } from "./engine"
 
 export type SaleCheck = {
   listingId: string
@@ -20,7 +20,13 @@ export type SaleCheckStore = CrosslistStore & {
   releaseSale(listing: Listing): Promise<void>
 }
 
-export type SaleCheckOutcome = { sales: MarketplaceId[]; delisted: number; /** Listings whose pages were read (server Poshmark check). */ checked?: number }
+export type DelistAlert = { userId: string; itemId: string; soldOn: MarketplaceId; outcome: Pick<TakedownOutcome, "needsDelist" | "failed"> }
+export type SaleCheckOutcome = {
+  sales: MarketplaceId[]
+  delisted: number
+  /** Listings whose pages were read (server Poshmark check). */ checked?: number
+  /** Row 258: sales that left other listings to take down (or that failed to end), for a push. */ alerts?: DelistAlert[]
+}
 
 export async function applySaleChecks(
   store: SaleCheckStore,
@@ -28,7 +34,7 @@ export async function applySaleChecks(
   checks: SaleCheck[],
   now = new Date(),
 ): Promise<SaleCheckOutcome> {
-  const out: SaleCheckOutcome = { sales: [], delisted: 0 }
+  const out: SaleCheckOutcome = { sales: [], delisted: 0, alerts: [] }
   for (const c of checks) {
     const l = await store.listing(c.listingId)
     if (!l || !marketplace(l.marketplace).saleCheck) continue
@@ -49,7 +55,7 @@ export async function applySaleChecks(
     const fee = { id: preset, ...feeFor(preset, priceCents) }
     try {
       // These sites sell one unit per listing, so one sale ends this listing even if units remain.
-      await recordSale(store, adapters, {
+      const outcome = await recordSale(store, adapters, {
         itemId: l.item_id,
         qty: 1,
         soldOn: l.marketplace,
@@ -66,6 +72,9 @@ export async function applySaleChecks(
       })
       await store.updateListing(l.id, { status: "sold" })
       out.sales.push(l.marketplace)
+      if (outcome.needsDelist.length || outcome.failed.length) {
+        out.alerts!.push({ userId: l.user_id, itemId: l.item_id, soldOn: l.marketplace, outcome: { needsDelist: outcome.needsDelist, failed: outcome.failed } })
+      }
     } catch (e) {
       // Release the claim so the next check retries.
       await store.releaseSale(l)

@@ -1,6 +1,8 @@
 import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { recordSale } from "@/lib/crosslist/engine"
+import { delistPush } from "@/lib/crosslist/delist-notify"
+import { pushToUser } from "@/lib/push/send"
 import { adapters, supabaseStore } from "@/lib/crosslist/store"
 import { fetchOrders, fetchOrdersByIds } from "./adapter"
 import { adFeeCents, ordersToSales, type EbaySaleLine } from "./mapping"
@@ -29,7 +31,7 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
   let sales = 0
   for (const line of lines) {
     const { data: item } = isItemId(line.sku)
-      ? await admin.from("items").select("id, user_id, status").eq("id", line.sku).eq("user_id", userId).maybeSingle()
+      ? await admin.from("items").select("id, user_id, status, title").eq("id", line.sku).eq("user_id", userId).maybeSingle()
       : { data: null }
     if (!item) {
       if (await recordUntrackedLine(admin, userId, line)) sales++
@@ -74,6 +76,9 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
           sold_at: new Date(line.soldAt).toISOString(),
         },
       })
+      // Row 258: listings left to take down (or that failed to end) get a push right away.
+      const msg = delistPush("ebay", outcome, item.title, item.id)
+      if (msg) await pushToUser(admin, userId, msg).catch((e) => console.error("delist push failed", e))
       // A partial sale made a new sold row; point the sale at it so Orders shows the buyer.
       if (outcome.soldItemId && outcome.soldItemId !== item.id) {
         await admin
