@@ -8,7 +8,7 @@ import { discardPhotos } from "@/app/(app)/actions/photos"
 import { customFee, FeePresetGrid } from "@/components/fee-preset-grid"
 import { FieldLabel, MoneyInput, QtyPicker, Segmented, TextInput, Toggle } from "@/components/fields"
 import { ShippingEstimate } from "@/components/shipping-estimate"
-import { addDays, dateInputToIso, toDateInput } from "@/lib/dates"
+import { addDays, dateInputToIso, saleDateProblem, toDateInput } from "@/lib/dates"
 import { centsToInput, formatCents, formatPct, toCents } from "@/lib/money"
 import { calcSale, feeFor, feeLabel, presetFor } from "@/lib/profit"
 import type { Item, Platform } from "@/lib/types"
@@ -54,6 +54,8 @@ function initialFromItem(item: Item) {
     returnable: item.returnable,
     returnDeadline: item.return_deadline ?? "",
     purchasedAt: toDateInput(new Date(item.purchased_at)),
+    // Marking stock sold starts on today; editing a sale starts on its saved day.
+    soldAt: toDateInput(item.sold_at ? new Date(item.sold_at) : new Date()),
     photos: item.photo_paths.map((path, i) => ({ path, url: item.photo_urls[i] ?? "" })),
   }
 }
@@ -75,7 +77,7 @@ export function EntryForm(props: Props) {
         platform: (props.variant === "create" ? props.prefill?.platform : undefined) ?? ("cash" as Platform),
         customPct: props.variant === "create" ? (props.prefill?.customPct ?? "") : "",
         customFixed: props.variant === "create" ? (props.prefill?.customFixed ?? "") : "",
-        returnable: false, returnDeadline: "", purchasedAt: toDateInput(new Date()),
+        returnable: false, returnDeadline: "", purchasedAt: toDateInput(new Date()), soldAt: toDateInput(new Date()),
         photos: [] as Photo[],
       }
 
@@ -112,6 +114,8 @@ export function EntryForm(props: Props) {
   const [returnable, setReturnable] = useState(init.returnable)
   const [returnDeadline, setReturnDeadline] = useState(init.returnDeadline)
   const [purchasedAt, setPurchasedAt] = useState(init.purchasedAt)
+  // The day it sold (tracker row 270): defaults to today, any past day allowed.
+  const [soldAt, setSoldAt] = useState(init.soldAt)
   const [photos, setPhotos] = useState<Photo[]>(init.photos)
   // Photos uploaded in this form but not saved yet; discarded if the sheet closes without saving.
   const unsaved = useRef(new Set<string>())
@@ -181,11 +185,19 @@ export function EntryForm(props: Props) {
       toast.error("Enter the sale price")
       return
     }
+    const soldIso = props.variant === "edit" && props.item.sold_at && soldAt === init.soldAt ? props.item.sold_at : dateInputToIso(soldAt)
+    if (isSale) {
+      const problem = saleDateProblem(soldAt, props.variant === "sell" ? toDateInput(new Date(props.item.purchased_at)) : purchasedAt)
+      if (problem) {
+        toast.error(problem)
+        return
+      }
+    }
     if (uploading && !confirm(`${uploading === 1 ? "A photo is" : `${uploading} photos are`} still uploading. Save without ${uploading === 1 ? "it" : "them"}?`)) return
     startTransition(async () => {
       let res
       if (props.variant === "sell") {
-        res = await markSold(props.item.id, { quantity: qty, soldOn, ...saleInput })
+        res = await markSold(props.item.id, { quantity: qty, soldOn, ...saleInput, soldAt: soldIso })
         const o = res.ok ? res.outcome : undefined
         if (o && o.remaining === 0) {
           const name = (id: MarketplaceId) => marketplace(id).short
@@ -211,8 +223,8 @@ export function EntryForm(props: Props) {
           sale: isSale
             ? {
                 ...saleInput,
-                // keep the original sale timestamp when editing
-                soldAt: props.variant === "edit" ? (props.item.sold_at ?? undefined) : undefined,
+                // An unchanged day keeps the original sale timestamp when editing.
+                soldAt: soldIso,
               }
             : undefined,
         }
@@ -330,6 +342,13 @@ export function EntryForm(props: Props) {
         <div>
           <FieldLabel htmlFor="price">Sale Price (Revenue) {qty > 1 && <span className="font-normal text-muted-foreground">per unit</span>}</FieldLabel>
           <MoneyInput id="price" big value={price} onChange={setPrice} autoFocus={selling} />
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <FieldLabel htmlFor="sold-date" className="mb-0">Date Sold</FieldLabel>
+            <TextInput
+              id="sold-date" type="date" className="h-11 w-auto px-3 text-[15px]" max={toDateInput(new Date())}
+              value={soldAt} onChange={(e) => setSoldAt(e.target.value)}
+            />
+          </div>
         </div>
       ) : (
         <div className="rounded-2xl border border-brand/40 bg-brand-soft p-4">
@@ -454,6 +473,7 @@ export function EntryForm(props: Props) {
             <TextInput id="store" placeholder="Store name" value={store} onChange={(e) => setStore(e.target.value)} />
             <TextInput type="date" aria-label="Purchase date" className="px-3 text-[15px]" value={purchasedAt} onChange={(e) => setPurchasedAt(e.target.value)} />
           </div>
+          <p className="mt-1 text-xs text-muted-foreground">The date is the day you bought it. It starts on today; tap it to pick an earlier day.</p>
         </div>
       )}
 

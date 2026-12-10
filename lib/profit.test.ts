@@ -70,6 +70,16 @@ describe("summarize", () => {
     expect(s.inventoryValue).toBe(3900)
   })
 
+  it("a custom range counts sales sold on its days only (row 271)", () => {
+    const aug = summarize(items, { from: "2026-08-01", to: "2026-08-31" }, now)
+    expect(aug.salesCount).toBe(1)
+    expect(aug.revenue).toBe(20000)
+    expect(aug.best?.item.id).toBe("b")
+    expect(aug.inventoryValue).toBe(3900)
+    const both = summarize(items, { from: "2026-08-01", to: "2026-09-25" }, now)
+    expect(both.net).toBe(summarize(items, "all", now).net)
+  })
+
   it("flags sales with no cost entered and doesn't call one the best sale", () => {
     const s = summarize([...items, { ...base, id: "e", cost_cents: 0, cost_unknown: true, sale_price_cents: 90000 }], "all", now)
     expect(s.unknownCostSales).toBe(1)
@@ -128,6 +138,10 @@ describe("overhead", () => {
     expect(subscriptionCost(subs, "all", now)).toBe(9000) // Jul, Aug, Sep
     expect(subscriptionCost(subs, "month", now)).toBe(3000)
     expect(subscriptionCost(subs, "today", now)).toBe(100)
+    // Custom range (row 271): days covered ÷ 30, never before the sub started or after today.
+    expect(subscriptionCost(subs, { from: "2026-09-01", to: "2026-09-10" }, now)).toBe(1000)
+    expect(subscriptionCost(subs, { from: "2026-01-01", to: "2026-07-10" }, now)).toBe(100) // started Jul 10: one day
+    expect(subscriptionCost(subs, { from: "2030-01-01", to: "2030-01-31" }, now)).toBe(0)
   })
   it("expense totals split mileage", () => {
     const t = expenseTotals(

@@ -65,8 +65,18 @@ function saleColumns(s: z.output<typeof saleFields>): SaleColumns {
     fee_fixed_cents: s.feeFixedCents,
     sales_tax_cents: s.salesTaxCents,
     platform: s.platform,
-    sold_at: s.soldAt ? new Date(s.soldAt).toISOString() : new Date().toISOString(),
+    sold_at: soldAtIso(s.soldAt),
   }
+}
+
+/** The sale's timestamp: now when not sent. A picked day (row 270) can't be in the future. */
+function soldAtIso(soldAt: string | undefined, now = new Date()): string {
+  if (!soldAt) return now.toISOString()
+  const t = new Date(soldAt)
+  if (Number.isNaN(t.getTime())) throw new UserError("Pick the date it sold.")
+  // A day of slack for time zones: a seller ahead of UTC can pick "today" before the server's today.
+  if (t.getTime() > now.getTime() + 86_400_000) throw new UserError("The sold date can't be in the future.")
+  return t.toISOString()
 }
 
 function baseColumns(i: z.output<typeof itemSchema>) {
@@ -114,12 +124,18 @@ export async function updateItem(id: string, input: ItemInput): Promise<ActionRe
   try {
     const i = itemSchema.parse(input)
     const { supabase } = await requireMember()
-    const { data: before } = await supabase.from("items").select("photo_paths, cost_unknown, title, description, quantity, status").eq("id", id).single()
+    const { data: before } = await supabase.from("items").select("photo_paths, cost_unknown, title, description, quantity, status, sold_at, shipped_at").eq("id", id).single()
+    const sale = i.sale ? saleColumns(i.sale) : null
+    // A hand-logged sale counts as handed over the day it sold (shipped_at = sold_at), so moving the
+    // sold date (row 270) moves that too. A real ship date is left alone.
+    const at = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN)
+    const movesHandover = !!sale && at(before?.shipped_at) === at(before?.sold_at) && at(sale.sold_at) !== at(before?.sold_at)
     const { error } = await supabase
       .from("items")
       .update({
         ...baseColumns(i),
-        ...(i.sale ? saleColumns(i.sale) : {}),
+        ...(sale ?? {}),
+        ...(movesHandover ? { shipped_at: sale!.sold_at } : {}),
         // An imported item's cost stays "unknown" until the seller enters one.
         cost_unknown: !!before?.cost_unknown && i.costCents === 0,
       })

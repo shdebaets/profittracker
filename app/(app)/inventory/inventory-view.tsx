@@ -11,9 +11,10 @@ import { DelistAlerts } from "@/components/crosslist/delist-alerts"
 import { useEntry, useSyncItems } from "@/components/entry/entry-provider"
 import { ItemCard } from "@/components/item-card"
 import { dollars, exportCsv } from "@/lib/csv"
-import { daysUntil, inRange, toDateInput, type Range } from "@/lib/dates"
+import { daysUntil, inRange, isCustom, periodLabel, RANGE_LABELS, toDateInput, type Period, type Range } from "@/lib/dates"
+import { PeriodPicker } from "@/components/period-picker"
 import { formatCents } from "@/lib/money"
-import { itemSale, presetFor, storeRefundCents } from "@/lib/profit"
+import { itemSale, presetFor, storeRefundCents, summarize } from "@/lib/profit"
 import type { Item } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -40,7 +41,7 @@ export function InventoryView({
 }: { items: Item[]; email?: string; focusSearch?: boolean; initialChip?: Chip; staleDays?: number }) {
   const { openItem, openHaul, openEntry } = useEntry()
   const [tab, setTab] = useState<Tab>("all")
-  const [time, setTime] = useState<Range>("all")
+  const [time, setTime] = useState<Period>("all")
   const [query, setQuery] = useState("")
   const [chip, setChip] = useState<Chip>(initialChip)
   // Multi-select for bulk reprice. Only unsold items can be picked.
@@ -56,6 +57,9 @@ export function InventoryView({
 
   const byTab = tab === "sales" ? sales : tab === "stock" ? stock : items
   const timeCounts = Object.fromEntries(TIME.map((t) => [t.value, byTab.filter((i) => inRange(itemDate(i), t.value)).length]))
+  const customCount = isCustom(time) ? byTab.filter((i) => inRange(itemDate(i), time)).length : undefined
+  // Sales tab with a time filter on: totals for that range (same math as the dashboard).
+  const rangeSales = tab === "sales" && time !== "all" ? summarize(sales, time) : null
   const returnCount = byTab.filter(isReturnEligible).length
   const returnedItems = items.filter((i) => i.status === "returned")
   const refundPending = returnedItems.filter((i) => !i.store_refund_received_at).reduce((a, i) => a + storeRefundCents(i), 0)
@@ -208,20 +212,29 @@ export function InventoryView({
 
       <div>
         <p className="mb-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">Filter by time</p>
-        <div className="flex gap-1 rounded-2xl bg-muted p-1">
-          {TIME.map((t) => (
-            <button
-              key={t.value} onClick={() => setTime(t.value)}
-              className={cn(
-                "flex-1 rounded-xl py-2 text-sm font-semibold transition",
-                time === t.value ? "bg-card shadow-sm" : "text-muted-foreground",
-              )}
-            >
-              {t.label} <span className="font-mono text-xs text-muted-foreground">({timeCounts[t.value]})</span>
-            </button>
-          ))}
-        </div>
+        <PeriodPicker
+          value={time}
+          onChange={setTime}
+          customCount={customCount}
+          presets={TIME.map((t) => ({
+            value: t.value,
+            label: <>{t.label} <span className="font-mono text-xs text-muted-foreground">({timeCounts[t.value]})</span></>,
+          }))}
+        />
       </div>
+
+      {rangeSales && (
+        <div className="rounded-3xl border border-profit/30 bg-profit-soft/60 p-4 shadow-sm">
+          <p suppressHydrationWarning className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+            Sales {isCustom(time) ? periodLabel(time) : RANGE_LABELS[time as Range].toLowerCase()}
+          </p>
+          <div className="mt-2 grid grid-cols-3 gap-2 font-mono">
+            <p><span className="block text-lg font-bold">{rangeSales.salesCount}</span><span className="text-xs text-muted-foreground">sales</span></p>
+            <p><span className="block text-lg font-bold">{formatCents(rangeSales.revenue)}</span><span className="text-xs text-muted-foreground">revenue</span></p>
+            <p><span className={cn("block text-lg font-bold", rangeSales.net < 0 ? "text-loss" : "text-profit")}>{formatCents(rangeSales.net)}</span><span className="text-xs text-muted-foreground">profit</span></p>
+          </div>
+        </div>
+      )}
 
       <label className="flex h-12 items-center gap-3 rounded-2xl border bg-card px-4">
         <Search className="size-5 text-muted-foreground" />
