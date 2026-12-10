@@ -7,9 +7,9 @@ import { PageTitle } from "@/components/app-header"
 import { DelistAlerts } from "@/components/crosslist/delist-alerts"
 import { InstallAppCard } from "@/components/install-app-card"
 import { useEntry, useSyncItems } from "@/components/entry/entry-provider"
-import { Segmented } from "@/components/fields"
+import { PeriodPicker } from "@/components/period-picker"
 import { StatCard } from "@/components/stat-card"
-import { formatDateAt, RANGE_LABELS, type Range } from "@/lib/dates"
+import { formatDateAt, isCustom, periodLabel, RANGE_LABELS, type Period, type Range } from "@/lib/dates"
 import { formatCents, formatPct, formatSignedCents } from "@/lib/money"
 import { isToShip } from "@/lib/orders"
 import { expenseTotals, subscriptionCost } from "@/lib/overhead"
@@ -24,7 +24,7 @@ const SHORT_RANGE: Record<Range, string> = { all: "All Time", today: "Today", we
 export function Dashboard({
   items, expenses, subs, settings, onTheWay = 0, ebayExpired = null,
 }: { items: Item[]; expenses: Expense[]; subs: Subscription[]; settings: Settings; onTheWay?: number; ebayExpired?: string | null }) {
-  const [range, setRange] = useState<Range>("all")
+  const [range, setRange] = useState<Period>("all")
   const { openEntry, openItem } = useEntry()
   useSyncItems(items)
   const s = summarize(items, range)
@@ -81,10 +81,10 @@ export function Dashboard({
         </Link>
       )}
 
-      <Segmented
+      <PeriodPicker
         value={range}
         onChange={setRange}
-        options={(Object.keys(RANGE_LABELS) as Range[]).map((r) => ({ value: r, label: SHORT_RANGE[r] }))}
+        presets={(Object.keys(RANGE_LABELS) as Range[]).map((r) => ({ value: r, label: SHORT_RANGE[r] }))}
       />
 
       {s.unknownCostSales > 0 && (
@@ -178,7 +178,7 @@ export function Dashboard({
           value={formatCents(s.inventoryValue)} sub={`${s.inventoryUnits} unit${s.inventoryUnits === 1 ? "" : "s"} unsold stock`}
         />
         <StatCard label="Avg Profit / Sale" value={formatCents(s.avgProfit)} sub="Per realized sale" />
-        <StatCard label="Total Logged Items" value={s.totalItems} sub={range === "all" ? "All time" : RANGE_LABELS[range]} />
+        <StatCard label="Total Logged Items" value={s.totalItems} sub={range === "all" ? "All time" : periodLabel(range)} />
       </div>
 
       {s.best ? (
@@ -210,7 +210,7 @@ export function Dashboard({
         </button>
       ) : (
         <div className="rounded-3xl border border-dashed bg-card/50 p-8 text-center">
-          <p className="font-semibold">No sales {range === "all" ? "yet" : RANGE_LABELS[range].toLowerCase()}</p>
+          <p className="font-semibold">No sales {range === "all" ? "yet" : isCustom(range) ? `in ${periodLabel(range)}` : RANGE_LABELS[range].toLowerCase()}</p>
           <p className="mt-1 text-sm text-muted-foreground">Tap + to log your first flip.</p>
         </div>
       )}

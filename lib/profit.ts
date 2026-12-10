@@ -1,4 +1,4 @@
-import { inRange, type Range } from "./dates"
+import { inRange, type Period } from "./dates"
 import type { Item, Platform } from "./types"
 
 export type FeePreset = {
@@ -153,7 +153,7 @@ export type Summary = {
 }
 
 /** Sales are filtered by sold_at within range; inventory is always a current snapshot. */
-export function summarize(items: Item[], range: Range, now = new Date()): Summary {
+export function summarize(items: Item[], range: Period, now = new Date()): Summary {
   let net = 0, revenue = 0, cogSold = 0, fees = 0, salesCount = 0, unknownCostSales = 0
   let inventoryValue = 0, inventoryUnits = 0, inventoryItems = 0, totalItems = 0, returnLosses = 0
   let best: Summary["best"] = null
