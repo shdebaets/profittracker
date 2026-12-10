@@ -3,7 +3,7 @@
 import { Download, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
-import { findPoshmarkListings, importListings, previewImport, type ImportPreview } from "@/app/(app)/actions/import"
+import { findEbayListings, findPoshmarkListings, importListings, previewImport, type ImportPreview } from "@/app/(app)/actions/import"
 import { TextInput } from "@/components/fields"
 import { extensionCanImport, importWithExtension, useExtension } from "@/lib/extension"
 import type { ImportCandidate } from "@/lib/import/plan"
@@ -13,11 +13,14 @@ import { GENERIC_ERROR } from "@/lib/errors"
 const BATCH = 50
 const batches = (list: ImportCandidate[]) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH))
 
-type Source = "poshmark" | "mercari"
-const NAMES: Record<Source, string> = { poshmark: "Poshmark", mercari: "Mercari" }
+type Source = "poshmark" | "mercari" | "ebay"
+const NAMES: Record<Source, string> = { poshmark: "Poshmark", mercari: "Mercari", ebay: "eBay" }
 
-/** Bring a seller's live Poshmark and Mercari listings into FlipLedger as inventory. */
-export function ImportListings() {
+/**
+ * Bring a seller's live eBay, Poshmark and Mercari listings into FlipLedger as inventory.
+ * `ebay`: "connected", "reconnect" (eBay refused the link) or null (not connected).
+ */
+export function ImportListings({ ebay = null }: { ebay?: "connected" | "reconnect" | null }) {
   const ext = useExtension()
   const [closet, setCloset] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
@@ -28,6 +31,14 @@ export function ImportListings() {
     const res = await findPoshmarkListings(closet)
     setBusy(null)
     if (res.ok) setPreview({ ...res.data, source: "poshmark" })
+    else toast.error(res.error)
+  }
+
+  async function findEbay() {
+    setBusy("Reading your eBay listings…")
+    const res = await findEbayListings()
+    setBusy(null)
+    if (res.ok) setPreview({ ...res.data, source: "ebay" })
     else toast.error(res.error)
   }
 
@@ -101,8 +112,9 @@ export function ImportListings() {
           </ul>
           {preview.incomplete && (
             <p className="text-xs text-muted-foreground">
-              FlipLedger couldn&apos;t read your whole closet, so some listings aren&apos;t here. Import these, then
-              add the rest from their item pages or try again later.
+              {preview.source === "ebay"
+                ? "You have more eBay listings than one read covers (5,000), so some aren't here. Import these, then run it again for the rest."
+                : "FlipLedger couldn't read your whole closet, so some listings aren't here. Import these, then add the rest from their item pages or try again later."}
             </p>
           )}
           <div className="flex gap-2">
@@ -114,6 +126,16 @@ export function ImportListings() {
         </div>
       ) : (
         <>
+          <button disabled={!!busy || ebay !== "connected"} onClick={findEbay} className={`${btn} bg-blue-600 text-white`}>
+            Import from eBay
+          </button>
+          <p className="-mt-1 text-xs text-muted-foreground">
+            {ebay === "connected"
+              ? "Reads the live listings on the eBay account connected above, including ones you listed straight on eBay. Works on your phone too."
+              : ebay === "reconnect"
+                ? "Reconnect eBay above first, then import."
+                : "Connect your eBay account at the top of Marketplaces first."}
+          </p>
           <div className="flex gap-2">
             <TextInput
               value={closet} onChange={(e) => setCloset(e.target.value)}
@@ -132,6 +154,9 @@ export function ImportListings() {
               : ext.info
                 ? `Mercari import needs a newer FlipLedger extension than this one (${ext.info.version}). Chrome updates it by itself when a new version is out.`
                 : "Mercari import needs the FlipLedger Chrome extension on a computer. Connect it at the top of Marketplaces, above."}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Depop and Vinted listings can&apos;t be imported yet. Add those items under Inventory for now.
           </p>
           {busy && <p className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" /> {busy}</p>}
         </>

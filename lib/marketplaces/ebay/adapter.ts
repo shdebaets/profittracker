@@ -5,6 +5,7 @@ import type { Listing } from "@/lib/types"
 import { EBAY_MARKETPLACE_ID, EbayError, ebayConfig, ebayFetch } from "./client"
 import { EBAY_CONDITION, EBAY_CONDITION_ENUM, ebayTitle, setupGaps, toEbayMoney, type EbayOrder } from "./mapping"
 import { requireUserToken } from "./oauth"
+import { endTradingItem, isImportedEbayListing, reviseTradingItem } from "./trading"
 
 const CATEGORY_TREE = "0" // EBAY_US
 
@@ -94,6 +95,11 @@ async function findOfferId(token: string, sku: string) {
 
 export const ebayAdapter: ApiAdapter = {
   async end(listing: Listing) {
+    // Imported from eBay (row 269): made on ebay.com, so only the Trading API can end it.
+    if (isImportedEbayListing(listing)) {
+      const { token } = await requireUserToken(listing.user_id)
+      return endTradingItem(token, listing.external_id!)
+    }
     if (!listing.offer_id) return
     const { token } = await requireUserToken(listing.user_id)
     try {
@@ -109,6 +115,7 @@ export const ebayAdapter: ApiAdapter = {
   },
   async setQuantity(listing: Listing, quantity: number) {
     const { token } = await requireUserToken(listing.user_id)
+    if (isImportedEbayListing(listing)) return reviseTradingItem(token, listing.external_id!, { quantity })
     await ebayFetch(token, "/sell/inventory/v1/bulk_update_price_quantity", {
       body: {
         requests: [

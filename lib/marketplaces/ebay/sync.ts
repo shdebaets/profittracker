@@ -30,9 +30,10 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
   const lines = ordersToSales(await fetchOrders(token, since))
   let sales = 0
   for (const line of lines) {
-    const { data: item } = isItemId(line.sku)
+    const { data: bySku } = isItemId(line.sku)
       ? await admin.from("items").select("id, user_id, status, title").eq("id", line.sku).eq("user_id", userId).maybeSingle()
       : { data: null }
+    const item = bySku ?? (await importedItemFor(admin, userId, line.listingId))
     if (!item) {
       if (await recordUntrackedLine(admin, userId, line)) sales++
       continue
@@ -104,6 +105,26 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
 
   await admin.from("marketplace_accounts").update({ last_synced_at: startedAt.toISOString() }).eq("id", account.id)
   return { sales }
+}
+
+/**
+ * The item an imported eBay listing (made on ebay.com, brought in by Import listings, row 269)
+ * belongs to. Its sale lines carry the seller's own SKU or none, so they're matched by eBay's
+ * item number instead; without this they'd become a second, sold copy of the item.
+ */
+async function importedItemFor(admin: SupabaseClient, userId: string, listingId: string | null) {
+  if (!listingId) return null
+  const { data, error } = await admin
+    .from("marketplace_listings")
+    .select("item_id, items!inner(id, user_id, status, title)")
+    .eq("marketplace", "ebay")
+    .eq("external_id", listingId)
+    .eq("user_id", userId)
+    .eq("items.user_id", userId)
+    .limit(1)
+  if (error) throw error
+  const row = data?.[0] as unknown as { items: { id: string; user_id: string; status: string; title: string | null } } | undefined
+  return row?.items ?? null
 }
 
 /** A sale of something not listed through FlipLedger: a new sold item, cost to be added. */

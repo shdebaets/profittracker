@@ -133,7 +133,7 @@ export function MarketplacesSettings({
         detail="When an item sells, the extension removes its Facebook, Poshmark and Mercari listings in background tabs while FlipLedger is open here. It needs each listing's link saved. These sites ban automation, so this could put your accounts at risk. Anything it can't remove stays on your delist list."
       />
 
-      <ImportListings />
+      <ImportListings ebay={ebay ? (ebay.reconnect_needed_at ? "reconnect" : "connected") : null} />
       <ImportSales />
 
       <div>
