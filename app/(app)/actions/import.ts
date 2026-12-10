@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { UserError } from "@/lib/errors"
 import { planImport, type ImportCandidate, type ImportPlan } from "@/lib/import/plan"
+import { EBAY_PHOTO_HOST } from "@/lib/import/ebay"
+import { EbayError } from "@/lib/marketplaces/ebay/client"
+import { getUserToken } from "@/lib/marketplaces/ebay/oauth"
+import { fetchActiveListings } from "@/lib/marketplaces/ebay/trading"
+import { isItemId } from "@/lib/sales/untracked"
 import { fetchPoshmarkCloset, fetchPoshmarkSoldCloset, POSHMARK_PHOTO_HOST, PoshmarkClosetError, poshmarkUsername } from "@/lib/import/poshmark"
 import { PHOTO_BUCKET } from "@/lib/photos"
 import { HAND_SALE_WINDOW_DAYS, marketplaceSoldItem, planUntrackedSales, type MarketplaceSale, type SalesPlan } from "@/lib/sales/untracked"
@@ -31,11 +36,12 @@ const PHOTO_CONCURRENCY = 6
 const LISTING_URL = {
   poshmark: /^https:\/\/poshmark\.com\/listing\/[^/?#]*-([0-9a-f]{24})$/,
   mercari: /^https:\/\/www\.mercari\.com\/(?:us\/)?item\/(m\d+)\/?$/,
+  ebay: /^https:\/\/www\.ebay\.com\/itm\/(\d{9,15})$/,
 }
 const photoHostAllowed = (url: string) => {
   try {
     const u = new URL(url)
-    return u.protocol === "https:" && (u.hostname === POSHMARK_PHOTO_HOST || u.hostname.endsWith(".mercdn.net"))
+    return u.protocol === "https:" && (u.hostname === POSHMARK_PHOTO_HOST || u.hostname === EBAY_PHOTO_HOST || u.hostname.endsWith(".mercdn.net"))
   } catch {
     return false
   }
@@ -43,11 +49,12 @@ const photoHostAllowed = (url: string) => {
 
 const candidateSchema = z
   .object({
-    marketplace: z.enum(["poshmark", "mercari"]),
+    marketplace: z.enum(["poshmark", "mercari", "ebay"]),
     externalId: z.string().max(40),
     url: z.string().max(400),
     title: z.string().trim().min(1).max(200),
     description: z.string().max(5000),
+    quantity: z.number().int().min(1).max(999).optional(),
     priceCents: z.number().int().min(0).max(100_000_000).nullable(),
     brand: z.string().trim().max(100),
     size: z.string().trim().max(50),
@@ -61,7 +68,7 @@ const candidatesSchema = z.array(candidateSchema).max(MAX_IMPORT)
 async function plan(supabase: SupabaseClient, candidates: ImportCandidate[]): Promise<ImportPlan> {
   const [items, listings] = await Promise.all([
     supabase.from("items").select("id, title, status").eq("status", "inventory"),
-    supabase.from("marketplace_listings").select("item_id, marketplace, external_url").in("marketplace", ["poshmark", "mercari"]),
+    supabase.from("marketplace_listings").select("item_id, marketplace, external_url").in("marketplace", ["poshmark", "mercari", "ebay"]),
   ])
   if (items.error) throw items.error
   if (listings.error) throw listings.error
@@ -94,6 +101,44 @@ export async function findPoshmarkListings(closet: string): Promise<Result<Impor
     }
     if (!candidates.length) throw new UserError(`No live listings in ${username}'s closet.`)
     return { ok: true, data: { ...preview(candidates, await plan(supabase, candidates)), incomplete: !complete } }
+  } catch (e) {
+    return fail(e) as { ok: false; error: string }
+  }
+}
+
+/**
+ * Read the seller's live eBay listings through their connected eBay account and say what
+ * importing them would do (tracker row 269). Listings FlipLedger made itself are already
+ * tracked and skipped. Nothing is saved yet.
+ */
+export async function findEbayListings(): Promise<Result<ImportPreview>> {
+  try {
+    const { supabase, userId } = await requireMember()
+    const auth = await getUserToken(userId)
+    if (!auth) throw new UserError("Connect your eBay account above first.")
+    let found: Awaited<ReturnType<typeof fetchActiveListings>>
+    try {
+      found = await fetchActiveListings(auth.token)
+    } catch (e) {
+      if (e instanceof EbayError) {
+        console.error("[import ebay] read failed", { userId, status: e.status, errors: e.errors })
+        throw new UserError("eBay didn't send your listings just now. Try again in a few minutes, or reconnect eBay if it keeps happening.")
+      }
+      throw e
+    }
+    // Listed through FlipLedger: their SKU is one of our item ids, so they're already tracked.
+    const candidates: ImportCandidate[] = found.listings
+      .filter((l) => !isItemId(l.sku))
+      .map(({ sku: _sku, ...c }) => (void _sku, c))
+    console.log("[import ebay]", { userId, live: found.listings.length, candidates: candidates.length, complete: found.complete })
+    if (!candidates.length) {
+      throw new UserError(
+        found.listings.length
+          ? "All your live eBay listings are already in FlipLedger."
+          : "No live listings on the eBay account connected to FlipLedger.",
+      )
+    }
+    return { ok: true, data: { ...preview(candidates, await plan(supabase, candidates)), incomplete: !found.complete } }
   } catch (e) {
     return fail(e) as { ok: false; error: string }
   }
@@ -152,7 +197,7 @@ export async function importListings(input: ImportCandidate[]): Promise<Result<{
       id: crypto.randomUUID(),
       title: c.title,
       status: "inventory",
-      quantity: 1,
+      quantity: c.quantity ?? 1,
       cost_cents: 0,
       cost_unknown: true,
       description: c.description || null,
@@ -171,6 +216,8 @@ export async function importListings(input: ImportCandidate[]): Promise<Result<{
       item_id: itemId,
       marketplace: c.marketplace,
       status: "active",
+      // eBay's item number: how sale sync, delisting and edits find a listing made on ebay.com.
+      external_id: c.marketplace === "ebay" ? c.externalId : null,
       external_url: c.url,
       price_cents: c.priceCents,
       listed_at: now,

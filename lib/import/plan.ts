@@ -2,8 +2,8 @@ import type { ItemCondition } from "@/lib/marketplaces/registry"
 
 /** A live listing found on a marketplace, not yet in FlipLedger. */
 export type ImportCandidate = {
-  marketplace: "poshmark" | "mercari"
-  /** The marketplace's own listing ID (Poshmark's 24-hex ID, Mercari's m123…). */
+  marketplace: "poshmark" | "mercari" | "ebay"
+  /** The marketplace's own listing ID (Poshmark's 24-hex ID, Mercari's m123…, eBay's item number). */
   externalId: string
   url: string
   title: string
@@ -13,6 +13,8 @@ export type ImportCandidate = {
   size: string
   condition: ItemCondition | null
   photoUrl: string | null
+  /** Units still for sale (eBay); one when the marketplace doesn't say. */
+  quantity?: number
 }
 
 export type ImportPlan = {
@@ -27,6 +29,7 @@ export type ImportPlan = {
 const ID_IN_URL: Record<string, RegExp> = {
   poshmark: /-([0-9a-f]{24})(?:[/?#]|$)/,
   mercari: /\/item\/(m\d+)/,
+  ebay: /\/itm\/(?:[^/?#]*\/)?(\d{9,15})(?:[/?#]|$)/,
 }
 
 /** "poshmark:6ae3…" for a saved listing link, or null if the link has no listing ID. */

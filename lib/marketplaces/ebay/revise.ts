@@ -8,6 +8,7 @@ import type { Listing } from "@/lib/types"
 import { EbayError, ebayFetch } from "./client"
 import { ebayTitle, toEbayMoney } from "./mapping"
 import { requireUserToken } from "./oauth"
+import { isImportedEbayListing, reviseTradingItem } from "./trading"
 
 export type ListingChanges = { priceCents?: number; quantity?: number; title?: string; description?: string; photoPaths?: string[] }
 
@@ -16,6 +17,14 @@ type Offer = { listingDescription?: string; [k: string]: unknown }
 
 export async function reviseEbayListing(listing: Listing, c: ListingChanges) {
   const { token } = await requireUserToken(listing.user_id)
+  // Imported from eBay (row 269): no inventory item of ours to rewrite, so revise the listing
+  // itself. Photos stay as they are on eBay.
+  if (isImportedEbayListing(listing)) {
+    const { photoPaths: _p, ...rest } = c
+    void _p
+    if (Object.values(rest).some((v) => v !== undefined)) await reviseTradingItem(token, listing.external_id!, rest)
+    return
+  }
   const sku = listing.item_id
 
   if (c.priceCents !== undefined || c.quantity !== undefined) {
