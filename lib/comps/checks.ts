@@ -7,7 +7,8 @@ import { UserError } from "@/lib/errors"
 
 export const compChecksPerDay = () => Math.max(1, Number(process.env.COMP_CHECKS_PER_DAY) || 5)
 
-const unlimited = (email: string) =>
+/** Staff accounts in COMP_UNLIMITED_EMAILS (comma list, any case/spaces) skip the daily cap. */
+export const compUnlimited = (email: string) =>
   !!email &&
   (process.env.COMP_UNLIMITED_EMAILS ?? "")
     .split(",")
@@ -33,7 +34,7 @@ export async function compChecks(userId: string, email: string) {
   const first = new Map<string, string>()
   for (const r of data ?? []) if (!first.has(r.query_key)) first.set(r.query_key, r.created_at)
   const limit = compChecksPerDay()
-  const free = unlimited(email)
+  const free = compUnlimited(email)
   const state = { used: first.size }
   return {
     /** Checks left after this request (null = no limit for this member). */
