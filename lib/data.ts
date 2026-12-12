@@ -3,6 +3,7 @@ import type { IncomingOrder } from "@/lib/incoming"
 import type { Order } from "@/lib/orders"
 import { signPaths } from "@/lib/photos"
 import type { Haul } from "@/lib/lots"
+import type { LastReprice } from "@/lib/reprice"
 import type { TaxPlatform } from "@/lib/tax"
 import { requireUser } from "@/lib/supabase/server"
 import type { CancelledSale, Expense, Item, MarketplaceConnection, Settings, Subscription } from "@/lib/types"
@@ -127,4 +128,31 @@ export async function getHauls(): Promise<Haul[]> {
   const { data, error } = await supabase.from("hauls").select("*").order("purchased_at", { ascending: false })
   if (error) throw error
   return data as Haul[]
+}
+
+/** The newest bulk reprice run that can still be undone (last 30 days), for the Undo row on Inventory. */
+export async function getLastReprice(): Promise<LastReprice | null> {
+  const { supabase } = await requireUser()
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
+  const open = () => supabase.from("reprice_changes").select("run_id, item_id, from_cents, to_cents, created_at, item:items(title, seq)").is("undone_at", null)
+  const { data: last, error } = await open().gte("created_at", since).order("created_at", { ascending: false }).limit(1)
+  // Previews run on the live database before this table's migration has: no Undo row beats no Inventory.
+  if (error) {
+    console.error("[last reprice]", error)
+    return null
+  }
+  if (!last.length) return null
+  const { data: rows, error: rowsError } = await open().eq("run_id", last[0].run_id).order("created_at")
+  if (rowsError) {
+    console.error("[last reprice]", rowsError)
+    return null
+  }
+  return {
+    runId: last[0].run_id,
+    at: last[0].created_at,
+    items: rows.map((r) => {
+      const item = r.item as unknown as { title: string | null; seq: number } | null
+      return { id: r.item_id, title: item?.title || `Item #${item?.seq}`, from: r.from_cents, to: r.to_cents }
+    }),
+  }
 }

@@ -3,8 +3,10 @@
 import { Boxes, CheckSquare, CircleDollarSign, Clock, Cloud, Download, Layers, Package, RefreshCw, RotateCcw, Search, Share2, ShoppingBag, Sparkles } from "lucide-react"
 import Link from "next/link"
 import { OverpricedCheck } from "@/components/overpriced-check"
-import { RepricePanel, type RepriceItem } from "@/components/reprice-panel"
-import { askingPrice, daysSitting } from "@/lib/stale"
+import { RepricePanel } from "@/components/reprice-panel"
+import { UndoReprice } from "@/components/undo-reprice"
+import { REPRICE_MAX, toRepriceItem, type LastReprice } from "@/lib/reprice"
+import { daysSitting } from "@/lib/stale"
 import { useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { PageTitle } from "@/components/app-header"
@@ -35,11 +37,10 @@ const isUnlisted = (i: Item) => i.status === "inventory" && !i.listings.some((l)
 /** A live listing still waiting for a change (edit once, update everywhere), or one that failed. */
 const needsUpdate = (i: Item) =>
   i.status === "inventory" && i.listings.some((l) => l.status === "active" && (l.sync_status === "pending" || l.sync_status === "failed"))
-const repriceRow = (i: Item): RepriceItem => ({ id: i.id, title: i.title || `Item #${i.seq}`, priceCents: askingPrice(i) })
 
 export function InventoryView({
-  items, email, initialChip = "all", staleDays = 60,
-}: { items: Item[]; email?: string; initialChip?: Chip; staleDays?: number }) {
+  items, email, initialChip = "all", staleDays = 60, lastReprice = null,
+}: { items: Item[]; email?: string; initialChip?: Chip; staleDays?: number; lastReprice?: LastReprice | null }) {
   const { openItem, openHaul, openEntry } = useEntry()
   const [tab, setTab] = useState<Tab>("all")
   const [time, setTime] = useState<Period>("all")
@@ -100,7 +101,8 @@ export function InventoryView({
     )
   })
 
-  const selectable = visible.filter((i) => i.status === "inventory")
+  // One run takes REPRICE_MAX items, so "Select all" stops there.
+  const selectable = visible.filter((i) => i.status === "inventory").slice(0, REPRICE_MAX)
   const picked = items.filter((i) => selected.has(i.id) && i.status === "inventory")
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -339,7 +341,7 @@ export function InventoryView({
                 onClick={() => setSelected(picked.length === selectable.length ? new Set() : new Set(selectable.map((i) => i.id)))}
                 className="rounded-xl border bg-card px-3 py-2 text-sm font-semibold"
               >
-                {picked.length === selectable.length && selectable.length > 0 ? "Clear" : `Select all (${selectable.length})`}
+                {picked.length === selectable.length && selectable.length > 0 ? "Clear" : `Select ${selectable.length === REPRICE_MAX ? "first" : "all"} (${selectable.length})`}
               </button>
               <button onClick={stopSelecting} className="rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-white">Done</button>
             </>
@@ -367,19 +369,20 @@ export function InventoryView({
         </div>
       )}
 
-      {tab !== "sales" && chip !== "returned" && <OverpricedCheck />}
+      {tab !== "sales" && chip !== "returned" && <OverpricedCheck items={items} />}
+      {tab !== "sales" && chip !== "returned" && !selecting && <UndoReprice last={lastReprice} />}
 
       {selecting && picked.length > 0 ? (
         <RepricePanel
           className="sticky top-2 z-10 shadow-lg"
-          items={picked.map(repriceRow)}
+          items={picked.map(toRepriceItem)}
           label={`Reprice ${picked.length} selected item${picked.length === 1 ? "" : "s"}`}
           onDone={stopSelecting}
         />
       ) : (
         !selecting && chip === "stale" && visible.length > 0 && (
           <RepricePanel
-            items={visible.map(repriceRow)}
+            items={visible.map(toRepriceItem)}
             label={`These ${visible.length} item${visible.length === 1 ? " has" : "s have"} sat ${staleDays}+ days. Drop the price?`}
           />
         )
