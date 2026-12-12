@@ -4,8 +4,9 @@ import { useEffect, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { pushPublicKey, removePushSubscription, savePushSubscription, sendTestPush } from "@/app/(app)/actions/push"
 import { Toggle } from "@/components/fields"
+import { isPhoneApp } from "@/lib/phone-app"
 
-type State = "loading" | "unsupported" | "ios-install" | "blocked" | "off" | "on"
+type State = "loading" | "unsupported" | "phone-app" | "ios-install" | "blocked" | "off" | "on"
 
 const fromB64url = (s: string) => {
   const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4))
@@ -23,6 +24,7 @@ export function PushToggle() {
 
   useEffect(() => {
     const check = async () => {
+      if (isPhoneApp()) return setState("phone-app") // web push can't run in the app's web view
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
         // iPhone only allows push for apps added to the Home Screen.
         const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
@@ -68,6 +70,7 @@ export function PushToggle() {
 
   const note: Partial<Record<State, string>> = {
     unsupported: "This browser can't show notifications.",
+    "phone-app": "The phone app can't show notifications yet. Emails still come as usual.",
     "ios-install": "On iPhone, add FlipLedger to your Home Screen first (Share → Add to Home Screen), then open it from there.",
     blocked: "Notifications are blocked for this site. Allow them in your browser settings, then come back.",
   }

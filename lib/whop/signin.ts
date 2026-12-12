@@ -49,11 +49,11 @@ export async function linkWhopToCurrentUser(
 }
 
 /**
- * Find or create the Supabase user for this Whop user and sign them in (sets the auth cookies).
+ * Find or create the Supabase user for this Whop user, with a one-time token that signs them in.
  * Matching order: an existing whop_links row, else the verified Whop email (which is how
  * accounts made with email login are kept), else a new user.
  */
-export async function signInWithWhopUser(info: WhopUserInfo): Promise<{ userId: string; email: string }> {
+export async function whopUserToken(info: WhopUserInfo): Promise<{ userId: string; email: string; tokenHash: string }> {
   const admin = createAdminClient()
 
   const { data: link, error: linkErr } = await admin
@@ -75,7 +75,7 @@ export async function signInWithWhopUser(info: WhopUserInfo): Promise<{ userId: 
     email = info.email.toLowerCase()
   }
 
-  // Creates the user when the email is new; returns a one-time token we redeem below.
+  // Creates the user when the email is new; returns a one-time token for the caller to redeem.
   const { data: gen, error: genErr } = await admin.auth.admin.generateLink({ type: "magiclink", email })
   if (genErr) throw genErr
   const userId = gen.user.id
@@ -96,9 +96,19 @@ export async function signInWithWhopUser(info: WhopUserInfo): Promise<{ userId: 
   )
   if (upErr) throw upErr
 
-  const supabase = await createClient()
-  const { error: otpErr } = await supabase.auth.verifyOtp({ token_hash: gen.properties.hashed_token, type: "magiclink" })
-  if (otpErr) throw otpErr
+  return { userId, email, tokenHash: gen.properties.hashed_token }
+}
 
+/** Redeem a one-time token from whopUserToken: sets the auth cookies. */
+export async function redeemToken(tokenHash: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" })
+  if (error) throw error
+}
+
+/** whopUserToken, then sign this browser in. */
+export async function signInWithWhopUser(info: WhopUserInfo): Promise<{ userId: string; email: string }> {
+  const { userId, email, tokenHash } = await whopUserToken(info)
+  await redeemToken(tokenHash)
   return { userId, email }
 }

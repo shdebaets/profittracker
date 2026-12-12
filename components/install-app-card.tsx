@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Logo } from "@/components/logo"
 import { DISMISS_KEY, installPlatform, isDismissed, type InstallPlatform } from "@/lib/install"
 import { getInstallPrompt, isStandalone, onInstallChange, runInstallPrompt, wasJustInstalled } from "@/lib/install-prompt"
+import { isPhoneApp } from "@/lib/phone-app"
 
 type Where = "home" | "settings"
 
@@ -28,7 +29,7 @@ const Key = ({ children }: { children: ReactNode }) => (
 /**
  * "Add FlipLedger to your Home Screen" (tracker row 65). Top of the dashboard (phones only,
  * "Not now" = 7 days, "I've added it" = for good) and top of Settings (always, until installed).
- * Hidden when FlipLedger is already open as the Home Screen app.
+ * Hidden when FlipLedger is already open as the Home Screen app or the phone app.
  */
 export function InstallAppCard({ where }: { where: Where }) {
   const [state, setState] = useState<{ platform: InstallPlatform; canPrompt: boolean; host: string } | null>(null)
@@ -36,7 +37,7 @@ export function InstallAppCard({ where }: { where: Where }) {
 
   useEffect(() => {
     const refresh = () => {
-      if (isStandalone() || wasJustInstalled()) return setHidden(true)
+      if (isPhoneApp() || isStandalone() || wasJustInstalled()) return setHidden(true)
       const platform = installPlatform(navigator.userAgent, navigator.maxTouchPoints)
       setState({ platform, canPrompt: !!getInstallPrompt(), host: location.host })
       // The home card is for phones; computers can still find it in Settings.

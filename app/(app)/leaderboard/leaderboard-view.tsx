@@ -8,6 +8,7 @@ import { Segmented, TextInput, Toggle } from "@/components/fields"
 import { badgeLabel, type Badge, type Board, type MonthTotals } from "@/lib/leaderboard"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
+import { shareInPhoneApp } from "@/lib/phone-app"
 
 type Row = { name: string; totals: MonthTotals; place: number; mine: boolean; badges: Badge[] }
 const MEDAL = ["", "🥇", "🥈", "🥉"]
@@ -30,6 +31,7 @@ async function shareOrDownload(url: string, filename: string) {
     return r.blob()
   })
   const file = new File([blob], filename, { type: "image/png" })
+  if (await shareInPhoneApp([file], "My FlipLedger win")) return
   const mobile = window.matchMedia("(pointer: coarse)").matches
   if (mobile && navigator.canShare?.({ files: [file] })) {
     try {

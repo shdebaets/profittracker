@@ -19,7 +19,6 @@ sold-data requests).
 ```bash
 cd mobile
 npm install
-npx cap add ios        # first time only
 npx cap add android    # first time only
 npx cap sync
 npx cap open ios       # Xcode: set the team, then Run / Archive
@@ -28,10 +27,19 @@ npx cap open android   # Android Studio: Run / Build > Generate Signed Bundle
 
 Accounts: Apple Developer Program ($99/year) and Google Play Console ($25 once).
 
-## Native settings to add after `cap add`
+## Native settings
 
-- iOS `Info.plist`: `NSCameraUsageDescription` = "Scan barcodes to look up what items sell for."
-- Android: camera permission for barcode scanning (`android.permission.CAMERA`).
+- iOS (done, in `ios/App/App`): camera, location and save-to-Photos reasons in `Info.plist`; the
+  sign-in window plugin `AuthSessionPlugin.swift`, registered by `AppViewController`.
+- Android (not added yet): camera permission (`android.permission.CAMERA`), and a sign-in window that
+  returns on `com.emoneydeals.flipledger://` (Custom Tabs). `lib/phone-app.ts` looks for the plugin.
+
+## Test against a local site
+
+Change `server.url` to `http://localhost:3000` and add `"cleartext": true` in
+`ios/App/App/capacitor.config.json` (a generated copy that isn't committed), run `npm run dev`, then
+build for the simulator. `npx cap sync ios` puts the live address back. Whop refuses localhost as a
+return address, so test a real Whop login on the deployed site.
 
 ## Known limits
 
@@ -40,4 +48,5 @@ Accounts: Apple Developer Program ($99/year) and Google Play Console ($25 once).
 - Reading eBay pages is against eBay's user agreement for automated access. Keep it to one page
   per lookup at the member's own pace, never in the background on a loop.
 - App Store review: describe the eBay window as "look up sold prices on eBay while signed in to
-  your own account". Sign in with Whop happens in the app (allowNavigation lists whop.com).
+  your own account". Sign in with Whop and eBay connect open in iOS's
+  secure sign-in window and return to the app.

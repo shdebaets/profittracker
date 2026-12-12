@@ -25,6 +25,7 @@ import { aiHintsFrom, ebayCategoryQuery, prefillAspects, readHints, type AiHints
 import type { Item, Listing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { GENERIC_ERROR } from "@/lib/errors"
+import { shareInPhoneApp } from "@/lib/phone-app"
 
 type Draft = {
   title: string
@@ -525,6 +526,7 @@ function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marke
   async function sharePhotos() {
     if (!files?.length) return
     try {
+      if (await shareInPhoneApp(files, draft.title)) return
       if (navigator.canShare?.({ files })) return void (await navigator.share({ files, title: draft.title }))
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return

@@ -5,7 +5,11 @@ const OAUTH = "https://api.whop.com/oauth"
 export const WHOP_COOKIE = "whop_oauth"
 export const CALLBACK_PATH = "/auth/whop/callback"
 
-export type PkceState = { state: string; verifier: string }
+/** `app`: set when the phone app started the sign-in; the challenge its one-time code is sealed for. */
+export type PkceState = { state: string; verifier: string; app?: string }
+
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
+export const isChallenge = (v: string | null | undefined): v is string => !!v && CHALLENGE.test(v)
 
 export function newPkce(): PkceState {
   return { state: randomBytes(24).toString("base64url"), verifier: randomBytes(32).toString("base64url") }
@@ -29,10 +33,12 @@ export function authorizeUrl(clientId: string, redirectUri: string, pkce: PkceSt
 }
 
 /** Cookie value <-> PKCE state. Returns null for anything malformed. */
-export const encodePkce = (p: PkceState) => `${p.state}.${p.verifier}`
+export const encodePkce = (p: PkceState) => [p.state, p.verifier, ...(p.app ? [p.app] : [])].join(".")
 export function decodePkce(v: string | undefined): PkceState | null {
-  const [state, verifier, extra] = (v ?? "").split(".")
-  return state && verifier && extra === undefined ? { state, verifier } : null
+  const [state, verifier, app, extra] = (v ?? "").split(".")
+  if (!state || !verifier || extra !== undefined) return null
+  if (app === undefined) return { state, verifier }
+  return isChallenge(app) ? { state, verifier, app } : null
 }
 
 export class WhopAuthError extends Error {

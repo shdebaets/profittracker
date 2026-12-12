@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangle, ExternalLink, History, Link2, Loader2, RefreshCw, Sparkles } from "lucide-react"
+import { AlertTriangle, ExternalLink, History, Loader2, RefreshCw, Sparkles } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react"
 import { toast } from "sonner"
@@ -9,6 +9,7 @@ import {
   type EbayHistoryPreview,
 } from "@/app/(app)/actions/crosslist"
 import { checkExtensionSales } from "@/components/crosslist/auto-sync"
+import { EbayConnectLink } from "@/components/crosslist/ebay-connect-link"
 import { ImportListings } from "@/components/crosslist/import-listings"
 import { ImportSales } from "@/components/crosslist/import-sales"
 import { FieldLabel, MoneyInput, NativeSelect, Segmented, TextInput, Toggle } from "@/components/fields"
@@ -81,19 +82,7 @@ export function MarketplacesSettings({
           </div>
         </div>
         {!ebay && (
-          <a
-            href={configured ? "/api/marketplaces/ebay/connect" : undefined}
-            aria-disabled={!configured}
-            onClick={(e) => {
-              if (!configured) {
-                e.preventDefault()
-                toast.error(CONNECT_MESSAGES.not_configured[1])
-              }
-            }}
-            className={cn("mt-3 flex h-11 items-center justify-center gap-1.5 rounded-xl bg-blue-600 font-bold text-white", !configured && "opacity-50")}
-          >
-            <Link2 className="size-4" /> Connect eBay
-          </a>
+          <EbayConnectLink label="Connect eBay" configured={configured} className="mt-3" />
         )}
         {ebay?.reconnect_needed_at && <EbayReconnect configured={configured} since={ebay.reconnect_needed_at} />}
         {ebay && !ebay.reconnect_needed_at && (
@@ -359,9 +348,7 @@ function PromoteDefault({ ebay }: { ebay: MarketplaceConnection }) {
       {!allowed ? (
         <>
           <p className="text-xs">Reconnect eBay once so FlipLedger can manage your ads. Your settings stay as they are.</p>
-          <a href="/api/marketplaces/ebay/connect" className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-blue-600 font-bold text-white">
-            <Link2 className="size-4" /> Reconnect eBay
-          </a>
+          <EbayConnectLink label="Reconnect eBay" />
         </>
       ) : (
         on && (
@@ -475,12 +462,7 @@ function EbayReconnect({ configured, since }: { configured: boolean; since: stri
           listings until you reconnect. Your data is safe.
         </span>
       </p>
-      <a
-        href={configured ? "/api/marketplaces/ebay/connect" : undefined}
-        className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-blue-600 font-bold text-white"
-      >
-        <Link2 className="size-4" /> Reconnect eBay
-      </a>
+      <EbayConnectLink label="Reconnect eBay" configured={configured} />
     </div>
   )
 }

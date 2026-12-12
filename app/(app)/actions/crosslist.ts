@@ -1,5 +1,7 @@
 "use server"
 
+import { openEbayState, sealEbayState } from "@/lib/app-auth"
+import { connectEbayAccount } from "@/lib/marketplaces/ebay/connect"
 import { propagateToListings, type ListingChanges } from "@/lib/crosslist/edit"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
@@ -13,7 +15,7 @@ import {
 } from "@/lib/marketplaces/ebay/adapter"
 import { ebayConfig } from "@/lib/marketplaces/ebay/client"
 import { AD_RATE_DEFAULT, AD_RATE_MAX, AD_RATE_MIN, canPromote, normalizeAdRate, setupGaps } from "@/lib/marketplaces/ebay/mapping"
-import { getUserToken, requireUserToken } from "@/lib/marketplaces/ebay/oauth"
+import { authorizeUrl, getUserToken, requireUserToken } from "@/lib/marketplaces/ebay/oauth"
 import { promoteListing } from "@/lib/marketplaces/ebay/promote"
 import { createPolicies, ensureLocation, loadPolicies, saveSettings } from "@/lib/marketplaces/ebay/setup"
 import { HISTORY_BATCH } from "@/lib/marketplaces/ebay/history"
@@ -540,6 +542,33 @@ export async function createEbayPolicies(input: z.input<typeof policyChoicesSche
     return done()
   } catch (e) {
     return fail(e)
+  }
+}
+
+/** Phone app: eBay's consent page for this member, to open in the secure sign-in window. */
+export async function startAppEbayConnect(): Promise<Result<{ url: string }>> {
+  try {
+    const { userId } = await requireMember()
+    if (!ebayConfig().configured) throw new UserError("eBay API keys aren't set up for this app yet")
+    return { ok: true, data: { url: authorizeUrl(sealEbayState(userId)) } }
+  } catch (e) {
+    return { ok: false, error: reportError(e, "action") }
+  }
+}
+
+/** Phone app: save the eBay account. Returns the same status codes as the web callback (?ebay=). */
+export async function finishAppEbayConnect(input: { code: string; state: string }): Promise<"connected" | "state_mismatch" | "error"> {
+  try {
+    const { code, state } = z.object({ code: z.string().min(1).max(4000), state: z.string().max(2000) }).parse(input)
+    const { userId } = await requireMember()
+    // Only the member who started this connect can finish it.
+    if (openEbayState(state) !== userId) return "state_mismatch"
+    await connectEbayAccount(userId, code)
+    revalidatePath("/", "layout")
+    return "connected"
+  } catch (e) {
+    reportError(e, "app eBay connect")
+    return "error"
   }
 }
 
