@@ -79,3 +79,7 @@ export function noNewSalesMessage(
   parts.push(`Poshmark and Mercari sales from before you imported your listings: use "Bring in sales FlipLedger missed" below.`)
   return parts.join(" ")
 }
+
+/** Toast when the sync found eBay listings that are no longer live. */
+export const endedListingsMessage = (n: number) =>
+  n === 1 ? "1 eBay listing has ended, so it's no longer shown as live." : `${n} eBay listings have ended, so they're no longer shown as live.`

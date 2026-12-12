@@ -43,23 +43,38 @@ function check(xml: string) {
   throw new EbayError(first?.longMessage || first?.message || "eBay refused the request", 400, errors)
 }
 
+/** One page (200) of the seller's live eBay listings, FlipLedger's own included. */
+export async function fetchActivePage(token: string, page: number): Promise<EbayActivePage> {
+  const xml = await tradingCall(token, "GetMyeBaySelling", activeListRequest(page))
+  try {
+    return parseActiveList(xml)
+  } catch (e) {
+    if (e instanceof EbayListError) throw new EbayError(e.message, 400, [{ errorId: Number(e.code) || undefined, message: e.message }])
+    throw e
+  }
+}
+
 /** Every live listing on the seller's eBay account, newest pages first, up to EBAY_MAX_PAGES. */
 export async function fetchActiveListings(token: string): Promise<{ listings: EbayActivePage["listings"]; complete: boolean }> {
   const listings: EbayActivePage["listings"] = []
   let total = 1
   for (let page = 1; page <= Math.min(total, EBAY_MAX_PAGES); page++) {
-    const xml = await tradingCall(token, "GetMyeBaySelling", activeListRequest(page))
-    let parsed: EbayActivePage
-    try {
-      parsed = parseActiveList(xml)
-    } catch (e) {
-      if (e instanceof EbayListError) throw new EbayError(e.message, 400, [{ errorId: Number(e.code) || undefined, message: e.message }])
-      throw e
-    }
+    const parsed = await fetchActivePage(token, page)
     listings.push(...parsed.listings)
     total = parsed.totalPages
   }
   return { listings, complete: total <= EBAY_MAX_PAGES }
+}
+
+/**
+ * eBay's status for one listing by item number: "Active", "Completed" or "Ended"; null when the
+ * answer doesn't say. eBay stops returning listings about 90 days after they end (that's an error here).
+ */
+export async function fetchItemStatus(token: string, itemId: string): Promise<string | null> {
+  const xml = await tradingCall(token, "GetItem", `<ItemID>${esc(itemId)}</ItemID>`)
+  check(xml)
+  if (tag(xml, "ItemID") !== itemId) return null
+  return tag(xml.match(/<SellingStatus>[\s\S]*?<\/SellingStatus>/)?.[0] ?? "", "ListingStatus")
 }
 
 /** eBay error 1047: the listing already ended (sold out, or ended by the seller). */

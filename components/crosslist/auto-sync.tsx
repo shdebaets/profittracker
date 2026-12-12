@@ -5,6 +5,7 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 import { applyExtensionSaleChecks, extensionDelistQueue, extensionWatchList, syncSales } from "@/app/(app)/actions/crosslist"
 import { autoDelistEnabled, checkSalesWithExtension, delistWithExtension, extensionCanAutoDelist } from "@/lib/extension"
+import { endedListingsMessage } from "@/lib/marketplaces/ebay/history"
 import { marketplace } from "@/lib/marketplaces/registry"
 
 const STALE_MS = 5 * 60_000
@@ -61,10 +62,11 @@ export function AutoSync() {
       try {
         const res = await syncSales(STALE_MS)
         if (res.ok) {
-          const { sales, poshmark } = res.data
+          const { sales, poshmark, ebayEnded } = res.data
           if (sales) toast.success(`${sales} new eBay sale${sales === 1 ? "" : "s"} synced`)
           for (const m of poshmark.sales) toast.success(`New ${marketplace(m).label} sale recorded`)
-          if (sales || poshmark.sales.length || poshmark.delisted) router.refresh()
+          if (ebayEnded) toast.info(endedListingsMessage(ebayEnded))
+          if (sales || poshmark.sales.length || poshmark.delisted || ebayEnded) router.refresh()
         }
         if (Date.now() - lastExtensionCheck > STALE_MS && (await checkExtensionSales())) router.refresh()
         await runAutoDelist()
