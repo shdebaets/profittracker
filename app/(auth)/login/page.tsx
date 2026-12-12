@@ -12,7 +12,7 @@ const ERRORS: Record<string, string> = {
 
 // Sign-in uses the design's dark landing look; the app itself stays light.
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const { error } = await searchParams
+  const { error, deleted } = await searchParams
   const { clientId, emailLogin } = whopConfig()
   const message = typeof error === "string" ? ERRORS[error] : undefined
   return (
@@ -38,6 +38,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <p className="rounded-2xl border bg-card px-4 py-3 text-sm">
             Your email is confirmed, but the link opened in a different browser than the one you signed up in.
             Sign in below.
+          </p>
+        )}
+        {deleted === "1" && (
+          <p role="status" className="rounded-2xl border bg-card px-4 py-3 text-sm">
+            Your FlipLedger account and its data are deleted. If you have a Whop membership that renews, cancel it on Whop.
           </p>
         )}
         {message && <p className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{message}</p>}

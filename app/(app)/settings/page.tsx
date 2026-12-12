@@ -67,6 +67,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       <form action="/auth/signout" method="post">
         <button className="h-12 w-full rounded-2xl border bg-card font-semibold text-destructive">Sign out</button>
       </form>
+      {/* Apple and Google both require account deletion, and Apple a privacy policy, inside the app. */}
+      <div className="flex justify-center gap-6 text-sm font-semibold text-muted-foreground underline">
+        <Link href="/privacy" className="flex h-11 items-center">Privacy policy</Link>
+        <Link href="/settings/delete-account" className="flex h-11 items-center">Delete account</Link>
+      </div>
     </>
   )
 }
