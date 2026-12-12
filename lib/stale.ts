@@ -21,16 +21,18 @@ export function staleItems(items: Item[], days: number, now = new Date()): Item[
   return items.filter((i) => i.status === "inventory" && daysSitting(i, now) >= days)
 }
 
-export type PriceChange = { mode: "percent" | "amount" | "set"; value: number }
+/** `up` raises the price instead of dropping it (percent and amount only). */
+export type PriceChange = { mode: "percent" | "amount" | "set"; value: number; up?: boolean }
 
 /**
- * New price in cents. percent: drop by value% (e.g. 15); amount: drop by value cents; set: exactly value cents.
+ * New price in cents. percent: move by value% (e.g. 15); amount: move by value cents; set: exactly value cents.
  * Never below $0.99 (marketplaces reject $0) and rounds to whole cents.
  */
 export function repriced(currentCents: number, c: PriceChange): number {
+  const sign = c.up ? 1 : -1
   const next =
-    c.mode === "percent" ? Math.round(currentCents * (1 - c.value / 100))
-    : c.mode === "amount" ? currentCents - Math.round(c.value)
+    c.mode === "percent" ? Math.round(currentCents * (1 + (sign * c.value) / 100))
+    : c.mode === "amount" ? currentCents + sign * Math.round(c.value)
     : Math.round(c.value)
   return Math.max(99, next)
 }

@@ -7,9 +7,11 @@ import { findOverpriced } from "@/app/(app)/actions/comps"
 import { RepricePanel } from "@/components/reprice-panel"
 import type { Overpriced } from "@/lib/comps/overpriced"
 import { formatCents } from "@/lib/money"
+import { toRepriceItem } from "@/lib/reprice"
+import type { Item } from "@/lib/types"
 
 /** "These 8 items are priced 25%+ above recent sold prices", repriced through the shared RepricePanel. */
-export function OverpricedCheck() {
+export function OverpricedCheck({ items: stock }: { items: Item[] }) {
   const [items, setItems] = useState<Overpriced[] | null>(null)
   const [pending, start] = useTransition()
   // Results the seller unticked, so the panel leaves them alone.
@@ -60,7 +62,7 @@ export function OverpricedCheck() {
       {chosen.length > 0 && (
         <RepricePanel
           label={`Reprice ${chosen.length === items.length ? "them" : `${chosen.length} of them`} to what they sell for?`}
-          items={chosen.map((o) => ({ id: o.itemId, title: o.title, priceCents: o.priceCents }))}
+          items={stock.filter((i) => chosen.some((o) => o.itemId === i.id)).map(toRepriceItem)}
           suggested={Object.fromEntries(chosen.map((o) => [o.itemId, o.soldMedianCents]))}
           defaultMode="suggested"
           onDone={(ids) => setItems((cur) => cur?.filter((x) => !ids.includes(x.itemId)) ?? null)}
