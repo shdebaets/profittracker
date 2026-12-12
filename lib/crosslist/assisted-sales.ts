@@ -20,12 +20,12 @@ export type SaleCheckStore = CrosslistStore & {
   releaseSale(listing: Listing): Promise<void>
 }
 
-export type DelistAlert = { userId: string; itemId: string; soldOn: MarketplaceId; outcome: Pick<TakedownOutcome, "needsDelist" | "failed"> }
+export type DelistAlert = { userId: string; itemId: string; soldOn: MarketplaceId; outcome: TakedownOutcome }
 export type SaleCheckOutcome = {
   sales: MarketplaceId[]
   delisted: number
   /** Listings whose pages were read (server Poshmark check). */ checked?: number
-  /** Row 258: sales that left other listings to take down (or that failed to end), for a push. */ alerts?: DelistAlert[]
+  /** Row 258: sales of items listed elsewhere too, for a push (when some are left to take down) and its log line. */ alerts?: DelistAlert[]
 }
 
 export async function applySaleChecks(
@@ -72,8 +72,8 @@ export async function applySaleChecks(
       })
       await store.updateListing(l.id, { status: "sold" })
       out.sales.push(l.marketplace)
-      if (outcome.needsDelist.length || outcome.failed.length) {
-        out.alerts!.push({ userId: l.user_id, itemId: l.item_id, soldOn: l.marketplace, outcome: { needsDelist: outcome.needsDelist, failed: outcome.failed } })
+      if (outcome.ended.length || outcome.needsDelist.length || outcome.failed.length) {
+        out.alerts!.push({ userId: l.user_id, itemId: l.item_id, soldOn: l.marketplace, outcome: { ended: outcome.ended, needsDelist: outcome.needsDelist, failed: outcome.failed } })
       }
     } catch (e) {
       // Release the claim so the next check retries.
