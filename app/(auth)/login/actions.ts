@@ -4,8 +4,10 @@ import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
-import { friendlyError } from "@/lib/errors"
+import { openSignIn } from "@/lib/app-auth"
+import { friendlyError, reportError } from "@/lib/errors"
 import { whopConfig } from "@/lib/whop/config"
+import { redeemToken } from "@/lib/whop/signin"
 import { EXISTING_ACCOUNT, isExistingAccount } from "@/lib/auth/existing-account"
 
 /** `mode` tells the form to switch tabs (to Sign in, when the email already has an account). */
@@ -57,4 +59,23 @@ export async function authenticate(_prev: LoginState, formData: FormData): Promi
     if (error) return { error: friendlyError(error), email }
   }
   redirect("/")
+}
+
+const appSignIn = z.object({ code: z.string().min(1).max(2000), verifier: z.string().min(43).max(128) })
+
+/**
+ * Phone app: the Whop callback ran in the secure sign-in window and handed the app a sealed code.
+ * Redeem it here, in the app's own web view, so the session lands in the app.
+ */
+export async function finishAppSignIn(input: z.input<typeof appSignIn>): Promise<{ ok: boolean }> {
+  const parsed = appSignIn.safeParse(input)
+  const tokenHash = parsed.success ? openSignIn(parsed.data.code, parsed.data.verifier) : null
+  if (!tokenHash) return { ok: false }
+  try {
+    await redeemToken(tokenHash)
+    return { ok: true }
+  } catch (e) {
+    reportError(e, "app sign-in")
+    return { ok: false }
+  }
 }

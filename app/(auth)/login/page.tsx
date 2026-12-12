@@ -1,6 +1,7 @@
 import { Logo, Wordmark } from "@/components/logo"
 import { whopConfig } from "@/lib/whop/config"
 import { LoginForm } from "./login-form"
+import { WhopLink } from "./whop-link"
 
 const ERRORS: Record<string, string> = {
   link: "That link has expired or was already used. Sign in below, or request a new link.",
@@ -40,15 +41,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           </p>
         )}
         {message && <p className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{message}</p>}
-        {clientId && (
-          // A plain link, not next/link: the route redirects off-site to Whop.
-          <a
-            href="/auth/whop/start"
-            className="flex h-12 items-center justify-center rounded-2xl bg-primary font-semibold text-primary-foreground shadow-sm"
-          >
-            Sign in with Whop
-          </a>
-        )}
+        {clientId && <WhopLink />}
         {emailLogin && <LoginForm />}
       </main>
     </div>

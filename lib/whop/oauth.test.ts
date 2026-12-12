@@ -11,6 +11,9 @@ describe("PKCE", () => {
     expect(decodePkce(undefined)).toBeNull()
     expect(decodePkce("onlyone")).toBeNull()
     expect(decodePkce("a.b.c")).toBeNull()
+    const app = { ...p, app: challengeFor("x") }
+    expect(decodePkce(encodePkce(app))).toEqual(app)
+    expect(decodePkce(`${encodePkce(app)}.extra`)).toBeNull()
   })
   it("builds the authorize URL", () => {
     const url = new URL(authorizeUrl("app_1", "https://x.test/auth/whop/callback", { state: "s", verifier: "v" }))

@@ -9,6 +9,7 @@ import { saveTaxForm } from "@/app/(app)/actions/expenses"
 import { addCancelledSale, deleteCancelledSale } from "@/app/(app)/actions/tax"
 import { MoneyInput, NativeSelect, TextInput } from "@/components/fields"
 import { exportCsv, shareOrDownload } from "@/lib/csv"
+import { usePhoneApp } from "@/lib/phone-app"
 import { centsToInput, formatCents, toCents } from "@/lib/money"
 import {
   estimatedTax, gapBreakdown, irsQuarters, ISSUES_1099K, mileageLog, periodReport, reconcile, scheduleC,
@@ -34,6 +35,7 @@ const usd = (c: number) => (c / 100).toFixed(2)
 export function TaxesView({ year, items, expenses, subs, settings, forms, cancelled, email }: Props) {
   const router = useRouter()
   const [making, startPdf] = useTransition()
+  const phoneApp = usePhoneApp()
   const now = new Date()
   const report = yearReport(items, expenses, subs, year, now, cancelled)
   const rows = reconcile(report, forms)
@@ -183,9 +185,12 @@ export function TaxesView({ year, items, expenses, subs, settings, forms, cancel
             <Car className="size-4" /> Mileage log
           </button>
         </div>
-        <Link href={`/tax-report/${year}`} target="_blank" className="flex items-center gap-1.5 self-center text-sm font-semibold text-muted-foreground">
-          <Printer className="size-4" /> Print view
-        </Link>
+        {/* The phone app would open this in Safari, signed out. The PDF's share sheet has Print. */}
+        {!phoneApp && (
+          <Link href={`/tax-report/${year}`} target="_blank" className="flex items-center gap-1.5 self-center text-sm font-semibold text-muted-foreground">
+            <Printer className="size-4" /> Print view
+          </Link>
+        )}
       </section>
     </>
   )

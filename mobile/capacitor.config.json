@@ -6,6 +6,6 @@
     "url": "https://profit.emoneydeals.com",
     "allowNavigation": ["profit.emoneydeals.com", "whop.com", "*.whop.com"]
   },
-  "ios": { "contentInset": "always" },
+  "ios": { "contentInset": "never" },
   "plugins": {}
 }

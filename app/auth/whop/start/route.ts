@@ -1,14 +1,18 @@
 import { cookies } from "next/headers"
 import { NextResponse, type NextRequest } from "next/server"
 import { whopConfig } from "@/lib/whop/config"
-import { CALLBACK_PATH, WHOP_COOKIE, authorizeUrl, encodePkce, newPkce } from "@/lib/whop/oauth"
+import { CALLBACK_PATH, WHOP_COOKIE, authorizeUrl, encodePkce, isChallenge, newPkce } from "@/lib/whop/oauth"
 
-/** Start "Sign in with Whop": remember PKCE state in a cookie, then send the user to Whop. */
+/**
+ * Start "Sign in with Whop": remember PKCE state in a cookie, then send the user to Whop.
+ * The phone app opens this in the secure sign-in window with ?app=<challenge> (lib/app-auth.ts).
+ */
 export async function GET(request: NextRequest) {
   const { clientId } = whopConfig()
   if (!clientId) return new NextResponse(null, { status: 303, headers: { Location: "/login" } })
 
-  const pkce = newPkce()
+  const app = request.nextUrl.searchParams.get("app")
+  const pkce = { ...newPkce(), ...(isChallenge(app) && { app }) }
   ;(await cookies()).set(WHOP_COOKIE, encodePkce(pkce), {
     httpOnly: true,
     sameSite: "lax",

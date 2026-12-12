@@ -1,3 +1,5 @@
+import { shareInPhoneApp } from "@/lib/phone-app"
+
 function cell(v: unknown): string {
   const s = v === null || v === undefined ? "" : String(v)
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
@@ -16,6 +18,7 @@ export async function exportCsv(filename: string, rows: Record<string, unknown>[
 /** Share on mobile when supported (the installed iOS app can't download), otherwise download. */
 export async function shareOrDownload(blob: Blob, filename: string) {
   const file = new File([blob], filename, { type: blob.type })
+  if (await shareInPhoneApp([file], filename)) return
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: filename })
