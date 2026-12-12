@@ -136,4 +136,24 @@ await sharp({ create: { width: 1200, height: 630, channels: 4, background: "#fff
   .png()
   .toFile(out("app/opengraph-image.png"))
 
+// iPhone app (mobile/ios). The App Store refuses icons with transparency, and iOS rounds the corners.
+const iosAssets = "mobile/ios/App/App/Assets.xcassets"
+await png(iconSvg({ rounded: false }), 1024)
+  .flatten({ background: "#060607" }).removeAlpha()
+  .toFile(out(`${iosAssets}/AppIcon.appiconset/AppIcon-512@2x.png`))
+
+// Launch screen: icon over wordmark, transparent, drawn at 3x (150pt wide). LaunchScreen.storyboard centres
+// it on the app's own background (--background in globals.css, also ios.backgroundColor in
+// mobile/capacitor.config.json). Keep it small: iOS shows black when the image is over its size limit (2732px was).
+const splashIcon = await png(rounded, 288).toBuffer()
+const splashWord = await sharp(wm.light).resize({ width: 450 }).toBuffer()
+const splashWordMeta = await sharp(splashWord).metadata()
+await sharp({ create: { width: 450, height: 288 + 54 + splashWordMeta.height, channels: 4, background: "#00000000" } })
+  .composite([
+    { input: splashIcon, left: (450 - 288) / 2, top: 0 },
+    { input: splashWord, left: 0, top: 288 + 54 },
+  ])
+  .png({ compressionLevel: 9 })
+  .toFile(out(`${iosAssets}/Splash.imageset/splash.png`))
+
 console.log("brand assets written")

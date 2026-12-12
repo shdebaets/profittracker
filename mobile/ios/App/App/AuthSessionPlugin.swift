@@ -44,7 +44,36 @@ class AuthSessionPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
 
 /// Capacitor only finds plugins that come from npm packages; ours is registered here.
 class AppViewController: CAPBridgeViewController {
+    private var launchView: UIView?
+    private var loading: NSKeyValueObservation?
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(AuthSessionPlugin())
+    }
+
+    /// The site loads over the network, so keep the launch screen up until the first page is in
+    /// instead of showing a blank page. It also goes after 10 seconds, whatever the page is doing.
+    override func viewDidLoad() {
+        showLaunchView()
+        super.viewDidLoad() // starts loading the site
+        loading = webView?.observe(\.isLoading, options: .new) { [weak self] webView, _ in
+            if !webView.isLoading { self?.hideLaunchView() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.hideLaunchView() }
+    }
+
+    private func showLaunchView() {
+        guard let launch = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view else { return }
+        launch.frame = view.bounds
+        launch.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(launch)
+        launchView = launch
+    }
+
+    private func hideLaunchView() {
+        loading = nil
+        guard let launch = launchView else { return }
+        launchView = nil
+        UIView.animate(withDuration: 0.2, animations: { launch.alpha = 0 }, completion: { _ in launch.removeFromSuperview() })
     }
 }
