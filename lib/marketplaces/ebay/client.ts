@@ -79,7 +79,10 @@ export async function ebayFetch<T = unknown>(
   const text = await res.text()
   const json = text ? JSON.parse(text) : {}
   if (!res.ok) {
-    const errors = json.errors ?? (json.error ? [{ message: json.error_description ?? json.error }] : [])
+    // Bulk calls can put the reason per line (responses[].errors) instead of at the top.
+    const perLine = Array.isArray(json.responses) ? json.responses.flatMap((r: { errors?: unknown[] }) => r.errors ?? []) : []
+    const errors = json.errors ?? (json.error ? [{ message: json.error_description ?? json.error }] : perLine)
+    if (!errors.length) console.error(`[ebay] ${res.status} with no reason on ${path.split("?")[0]}:`, text.slice(0, 500))
     const msg = errors[0]?.longMessage || errors[0]?.message || `eBay request failed (${res.status})`
     throw new EbayError(msg, res.status, errors)
   }

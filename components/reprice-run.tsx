@@ -126,7 +126,8 @@ export function RunReport({ run, onRetry, onStop, children }: { run: Run; onRetr
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-1.5 rounded-2xl border bg-card p-4" role="status">
         <p className="flex items-center gap-2 text-base font-semibold">
-          <CheckCircle2 className="size-5 text-profit" /> {plural(count("done"), "price")} {undo ? "put back" : "changed"}
+          {count("done") > 0 && <CheckCircle2 className="size-5 text-profit" />}
+          {count("done") > 0 ? plural(count("done"), "price") : "No prices"} {undo ? "put back" : "changed"}
         </p>
         {sum("synced") > 0 && <p>{plural(sum("synced"), "listing")} updated on eBay.</p>}
         {sum("pending") > 0 && (
