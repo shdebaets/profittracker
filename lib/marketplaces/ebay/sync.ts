@@ -1,8 +1,7 @@
 import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { recordSale } from "@/lib/crosslist/engine"
-import { delistPush } from "@/lib/crosslist/delist-notify"
-import { pushToUser } from "@/lib/push/send"
+import { sendDelistPush } from "@/lib/crosslist/send-delist-push"
 import { adapters, supabaseStore } from "@/lib/crosslist/store"
 import { fetchOrders, fetchOrdersByIds } from "./adapter"
 import { adFeeCents, ordersToSales, type EbaySaleLine } from "./mapping"
@@ -78,8 +77,7 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
         },
       })
       // Row 258: listings left to take down (or that failed to end) get a push right away.
-      const msg = delistPush("ebay", outcome, item.title, item.id)
-      if (msg) await pushToUser(admin, userId, msg).catch((e) => console.error("delist push failed", e))
+      await sendDelistPush(admin, userId, { itemId: item.id, title: item.title, soldOn: "ebay", outcome })
       // A partial sale made a new sold row; point the sale at it so Orders shows the buyer.
       if (outcome.soldItemId && outcome.soldItemId !== item.id) {
         await admin

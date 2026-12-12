@@ -44,7 +44,7 @@ describe("applySaleChecks", () => {
     expect(out).toEqual({
       sales: ["poshmark"], delisted: 0,
       // Row 258: Mercari still has to come down, so the background check sends a push.
-      alerts: [{ userId: "u", itemId: "item", soldOn: "poshmark", outcome: { needsDelist: ["mercari"], failed: [] } }],
+      alerts: [{ userId: "u", itemId: "item", soldOn: "poshmark", outcome: { ended: ["ebay"], needsDelist: ["mercari"], failed: [] } }],
     })
     expect(store.sell).toHaveBeenCalledWith("item", 1, expect.objectContaining({
       sale_price_cents: 4500, fee_pct: 0.2, fee_fixed_cents: 0, platform: "poshmark", sold_at: NOW.toISOString(),
