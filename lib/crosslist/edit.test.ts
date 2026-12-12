@@ -5,6 +5,7 @@ import type { Listing } from "@/lib/types"
 const revise = vi.fn()
 vi.mock("@/lib/marketplaces/ebay/revise", () => ({ reviseEbayListing: (...a: unknown[]) => revise(...a) }))
 
+const { LISTING_ENDED, ListingEndedError } = await import("@/lib/marketplaces/ebay/listing-status")
 const { mergeChanges, propagateToListings } = await import("./edit")
 
 const listing = (id: string, marketplace: string, extra: Partial<Listing> = {}) =>
@@ -60,6 +61,16 @@ describe("propagateToListings", () => {
     expect(out[0]).toMatchObject({ listingId: "b", status: "failed" })
     expect(updates.map((u) => u.id)).toEqual(["b"])
     expect(revise).toHaveBeenCalledTimes(1)
+  })
+
+  it("stops showing a listing as live when eBay says it ended", async () => {
+    revise.mockRejectedValueOnce(new ListingEndedError())
+    vi.spyOn(console, "error").mockImplementationOnce(() => {})
+    const { client, updates } = fakeSupabase([listing("a", "ebay")])
+    const out = await propagateToListings(client, "item-1", { priceCents: 900 }, { canUseApi: true })
+    expect(out[0]).toMatchObject({ status: "failed", error: LISTING_ENDED })
+    expect(updates[0].patch).toMatchObject({ status: "delisted", sync_status: "synced", pending_changes: null })
+    expect(updates[0].patch).not.toHaveProperty("price_cents")
   })
 
   it("does nothing without changes", async () => {

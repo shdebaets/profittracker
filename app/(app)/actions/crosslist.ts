@@ -16,6 +16,7 @@ import { AD_RATE_DEFAULT, AD_RATE_MAX, AD_RATE_MIN, canPromote, normalizeAdRate,
 import { getUserToken, requireUserToken } from "@/lib/marketplaces/ebay/oauth"
 import { promoteListing } from "@/lib/marketplaces/ebay/promote"
 import { createPolicies, ensureLocation, loadPolicies, saveSettings } from "@/lib/marketplaces/ebay/setup"
+import { checkEbayListingStatus } from "@/lib/marketplaces/ebay/listing-status"
 import { HISTORY_BATCH } from "@/lib/marketplaces/ebay/history"
 import { planEbayHistoryFor, recordUntrackedLine, syncEbaySales } from "@/lib/marketplaces/ebay/sync"
 import { checkPoshmarkListings } from "@/lib/marketplaces/assisted-sync"
@@ -379,15 +380,18 @@ export async function promoteEbayListing(listingId: string, rate: number): Promi
 /** What "Sync sales now" says about eBay; null when eBay isn't connected or was skipped as fresh. */
 export type EbaySyncInfo = { since: string | null; connectedAt: string } | null
 
+const STATUS_STALE_MS = { auto: 6 * 60 * 60_000, manual: 10 * 60_000 }
+
 /**
  * Pull new sales now: eBay through its API, Poshmark by reading its public listing pages.
  * `ifOlderThanMs` lets the app call this cheaply on open (0 = the manual "Sync sales now").
+ * Then marks eBay listings that ended without a sale (`ebayEnded`), at most every 6 hours on open.
  * `sales` counts eBay; `poshmark` is what changed there. Mercari can't be read from a server,
  * so the extension checks it (checkExtensionSales). Every call logs one line (row 81).
  */
 export async function syncSales(
   ifOlderThanMs = 0,
-): Promise<Result<{ sales: number; poshmark: SaleCheckOutcome; ebay: EbaySyncInfo }>> {
+): Promise<Result<{ sales: number; poshmark: SaleCheckOutcome; ebay: EbaySyncInfo; ebayEnded: number }>> {
   const kind = ifOlderThanMs ? "auto" : "manual"
   let userId: string | null = null
   try {
@@ -404,6 +408,7 @@ export async function syncSales(
 
     let sales = 0
     let ebay: EbaySyncInfo = null
+    let ebayEnded = 0
     const { data: conn } = await member.supabase
       .from("marketplace_connections")
       .select("last_synced_at, created_at")
@@ -413,13 +418,19 @@ export async function syncSales(
     if (conn && !fresh) {
       sales = (await syncEbaySales(admin, userId)).sales
       ebay = { since: conn.last_synced_at, connectedAt: conn.created_at }
+      // After the sales, so a listing that ended by selling is recorded as sold.
+      try {
+        ebayEnded = (await checkEbayListingStatus(admin, userId, { staleMs: STATUS_STALE_MS[kind] })).ended
+      } catch (e) {
+        reportError(e, "ebay listing status") // The sales are in; don't fail the sync over this.
+      }
     }
 
-    if (sales || poshmark.sales.length || poshmark.delisted) revalidatePath("/", "layout")
+    if (sales || poshmark.sales.length || poshmark.delisted || ebayEnded) revalidatePath("/", "layout")
     if (kind === "manual" || sales) {
       console.log("[sync-sales]", JSON.stringify({ kind, userId, ebayConnected: !!conn, ebaySales: sales, poshmarkSales: poshmark.sales.length }))
     }
-    return { ok: true, data: { sales, poshmark, ebay } }
+    return { ok: true, data: { sales, poshmark, ebay, ebayEnded } }
   } catch (e) {
     const res = fail(e) as { ok: false; error: string }
     console.log("[sync-sales]", JSON.stringify({ kind, userId, error: res.error }))

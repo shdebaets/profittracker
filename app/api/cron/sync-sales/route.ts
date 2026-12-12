@@ -3,12 +3,14 @@ import { refreshTrackedProducts } from "@/lib/comps/tracked-refresh"
 import { awardMonthlyBadges } from "@/lib/leaderboard-badges-run"
 import { checkPoshmarkListings } from "@/lib/marketplaces/assisted-sync"
 import { settleAllOffers } from "@/lib/offers-settle-run"
+import { checkEbayListingStatus } from "@/lib/marketplaces/ebay/listing-status"
 import { runSmartOffers } from "@/lib/marketplaces/ebay/offers"
 import { syncEbaySales } from "@/lib/marketplaces/ebay/sync"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { cronMemberLookup, onlyMembers } from "@/lib/whop/members"
 
 export const maxDuration = 300
+const ENDED_CHECK_DEADLINE_MS = 180_000
 
 /**
  * Vercel Cron, daily: new marketplace sales, Smart Offers and their outcomes, monthly leaderboard badges, tracked products.
@@ -28,6 +30,7 @@ export async function GET(request: NextRequest) {
   const isMember = cronMemberLookup(admin)
   let sales = 0, offers = 0, skipped = 0
   const failures: string[] = []
+  const synced: string[] = []
   for (const a of accounts ?? []) {
     if (!(await isMember(a.user_id))) {
       skipped++
@@ -35,6 +38,7 @@ export async function GET(request: NextRequest) {
     }
     try {
       sales += (await syncEbaySales(admin, a.user_id)).sales
+      synced.push(a.user_id)
     } catch (e) {
       failures.push(a.user_id)
       console.error("sync-sales failed for", a.user_id, e)
@@ -78,6 +82,21 @@ export async function GET(request: NextRequest) {
     failures.push("badges")
     console.error("sync-sales: badges failed", e)
   }
+  // eBay listings that ended without a sale: stop showing them as live. Only for sellers whose
+  // sales came in just now, and it stops early so the tracked products below still run.
+  let ended = 0
+  for (const [i, userId] of synced.entries()) {
+    if (Date.now() - started > ENDED_CHECK_DEADLINE_MS) {
+      console.warn(`sync-sales: eBay listing check ran out of time, ${synced.length - i} sellers not checked`)
+      break
+    }
+    try {
+      ended += (await checkEbayListingStatus(admin, userId, { staleMs: 60 * 60_000 })).ended
+    } catch (e) {
+      failures.push("ebay-status")
+      console.error("sync-sales: eBay listing check failed for", userId, e)
+    }
+  }
   // Tracked products (Scan to Comp): refresh, alert on price moves. Stops well before maxDuration.
   let tracked: Awaited<ReturnType<typeof refreshTrackedProducts>> | null = null
   try {
@@ -86,5 +105,5 @@ export async function GET(request: NextRequest) {
     failures.push("tracked")
     console.error("sync-sales: tracked products failed", e)
   }
-  return NextResponse.json({ accounts: accounts?.length ?? 0, skipped, sales, offers, poshmark, settled, badges, tracked, failures: failures.length })
+  return NextResponse.json({ accounts: accounts?.length ?? 0, skipped, sales, offers, ended, poshmark, settled, badges, tracked, failures: failures.length })
 }
