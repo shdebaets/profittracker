@@ -5,7 +5,8 @@ import Link from "next/link"
 import { OverpricedCheck } from "@/components/overpriced-check"
 import { RepricePanel, type RepriceItem } from "@/components/reprice-panel"
 import { askingPrice, daysSitting } from "@/lib/stale"
-import { useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { useEffect, useRef, useState } from "react"
 import { PageTitle } from "@/components/app-header"
 import { DelistAlerts } from "@/components/crosslist/delist-alerts"
 import { useEntry, useSyncItems } from "@/components/entry/entry-provider"
@@ -37,8 +38,8 @@ const needsUpdate = (i: Item) =>
 const repriceRow = (i: Item): RepriceItem => ({ id: i.id, title: i.title || `Item #${i.seq}`, priceCents: askingPrice(i) })
 
 export function InventoryView({
-  items, email, focusSearch = false, initialChip = "all", staleDays = 60,
-}: { items: Item[]; email?: string; focusSearch?: boolean; initialChip?: Chip; staleDays?: number }) {
+  items, email, initialChip = "all", staleDays = 60,
+}: { items: Item[]; email?: string; initialChip?: Chip; staleDays?: number }) {
   const { openItem, openHaul, openEntry } = useEntry()
   const [tab, setTab] = useState<Tab>("all")
   const [time, setTime] = useState<Period>("all")
@@ -49,6 +50,17 @@ export function InventoryView({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const isStale = (i: Item) => i.status === "inventory" && daysSitting(i) >= staleDays
   useSyncItems(items)
+
+  // The header's Search icon (?search=1): bring the box to the top, above the bottom bar, and focus it.
+  // The param is then dropped, so tapping Search again works and Back doesn't jump here.
+  const searchBox = useRef<HTMLInputElement>(null)
+  const wantsSearch = useSearchParams().get("search") === "1"
+  useEffect(() => {
+    if (!wantsSearch || !searchBox.current) return
+    searchBox.current.focus({ preventScroll: true })
+    searchBox.current.closest("label")?.scrollIntoView({ block: "start" })
+    window.history.replaceState(null, "", "/inventory")
+  }, [wantsSearch])
 
   const sales = items.filter((i) => i.status === "sold")
   const stock = items.filter((i) => i.status === "inventory")
@@ -236,10 +248,10 @@ export function InventoryView({
         </div>
       )}
 
-      <label className="flex h-12 items-center gap-3 rounded-2xl border bg-card px-4">
+      <label className="flex h-12 scroll-mt-4 items-center gap-3 rounded-2xl border bg-card px-4">
         <Search className="size-5 text-muted-foreground" />
         <input
-          value={query} onChange={(e) => setQuery(e.target.value)} autoFocus={focusSearch}
+          ref={searchBox} value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder="Search name, qty, or cost…"
           className="w-full bg-transparent outline-none placeholder:text-muted-foreground/70"
         />

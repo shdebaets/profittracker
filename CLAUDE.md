@@ -84,6 +84,14 @@ Local QA logins live in `.env.example` (`qa-a@flipledger.test`, `qa-b@flipledger
   - Crashed pages are handled by `app/(app)/error.tsx` and `app/global-error.tsx`.
 - **Admin client:** `lib/supabase/admin.ts` uses the service role and bypasses RLS. It's only for cron, webhooks, the photo-link route, `marketplace_accounts` tokens and `marketplace_sales` writes (that table has no insert policy). Always scope by user yourself.
 
+### Navigation (tracker row 288)
+
+- **Every tap shows something at once.** All app pages are rendered per request, so `app/(app)/loading.tsx` is what Next prefetches and shows while the real page loads. It only makes the first reaction instant; the page's own load time is the same. A new page with its own heading goes in its `TITLES` map; others get a plain block.
+- **Browser Back closes an open sheet** instead of leaving the page (`components/use-back-closes.ts`, used by `BottomSheet`): opening a sheet adds a history entry for the same URL. The entry sheet's `onBack` tucks a form into the pill (the draft survives) and just closes an item's details. `closeOnBack={false}` for a sheet that opens by itself.
+  - Links inside a sheet must be `<Link replace>` with no close handler, so the new page takes the place of the sheet's entry.
+  - Test Back in a fresh tab: Chrome keeps 50 history entries, and a test tab at 50 did full page reloads on Back that a fresh tab didn't.
+- **Search icon** goes to `/inventory?search=1`; the view scrolls the box to the top, focuses it and drops the param.
+
 ### Taxes
 
 - `lib/tax.ts` (pure, tested) and the `/taxes` page. Every figure is an estimate; always show `TAX_DISCLAIMER`.

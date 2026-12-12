@@ -4,7 +4,7 @@ import { PackagePlus, ScanBarcode, Search, Settings, Truck } from "lucide-react"
 import Link from "next/link"
 import { useEntry } from "@/components/entry/entry-provider"
 
-const btn = "grid size-10 sm:size-11 place-items-center rounded-2xl border bg-card shadow-sm transition active:scale-95"
+const btn = "grid size-10 sm:size-11 place-items-center rounded-2xl border bg-card shadow-sm transition hover:bg-muted active:scale-95"
 
 export function HeaderActions() {
   const { openEntry } = useEntry()

@@ -138,8 +138,8 @@ export function ItemDetail({
       )}
       {item.haul_id && (
         <Link
+          replace
           href={`/lots?lot=${item.haul_id}#lot-${item.haul_id}`}
-          onClick={onDone}
           className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm"
         >
           <Layers className="size-4 shrink-0 text-brand" />

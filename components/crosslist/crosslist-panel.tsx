@@ -623,7 +623,7 @@ function EbayRow({
   else if (!status.configured) body = <p className="text-sm text-muted-foreground">eBay listing isn&apos;t switched on for this app yet (API keys pending).</p>
   else if (!status.connected)
     body = (
-      <Link href="/settings#marketplaces" className="flex h-11 items-center justify-center rounded-xl bg-blue-600 font-bold text-white">
+      <Link replace href="/settings#marketplaces" className="flex h-11 items-center justify-center rounded-xl bg-blue-600 font-bold text-white">
         Connect eBay in Settings
       </Link>
     )
@@ -631,7 +631,7 @@ function EbayRow({
     body = (
       <p className="text-sm">
         Almost there: add {status.gaps.join(", ")} in{" "}
-        <Link href="/settings#marketplaces" className="font-semibold text-profit underline">Settings</Link>.
+        <Link replace href="/settings#marketplaces" className="font-semibold text-profit underline">Settings</Link>.
       </p>
     )
   else body = <EbayPublish item={item} draft={draft} saveDraft={saveDraft} status={status} hints={hints} />
@@ -669,7 +669,7 @@ function PromoteFields({
       {!canPromote && on && (
         <p className="mt-2 text-xs">
           {RECONNECT_TO_PROMOTE}{" "}
-          <Link href="/settings#marketplaces" className="font-semibold text-profit underline">Settings</Link>
+          <Link replace href="/settings#marketplaces" className="font-semibold text-profit underline">Settings</Link>
         </p>
       )}
       {on && canPromote && (

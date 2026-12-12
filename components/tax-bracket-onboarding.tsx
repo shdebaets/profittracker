@@ -43,6 +43,7 @@ export function TaxBracketOnboarding() {
   return (
     <BottomSheet
       open={open}
+      closeOnBack={false}
       onOpenChange={(o) => {
         if (o) return
         try {
