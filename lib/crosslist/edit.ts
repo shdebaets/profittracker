@@ -5,6 +5,7 @@
 import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { friendlyError } from "@/lib/errors"
+import { endedPatch, ListingEndedError } from "@/lib/marketplaces/ebay/listing-status"
 import { reviseEbayListing, type ListingChanges } from "@/lib/marketplaces/ebay/revise"
 import type { Listing } from "@/lib/types"
 
@@ -48,7 +49,9 @@ export async function propagateToListings(
       } catch (e) {
         const msg = friendlyError(e)
         console.error("[edit everywhere] eBay revise failed", e)
-        await supabase.from("marketplace_listings").update({ sync_status: "failed", sync_error: msg, pending_changes: pending }).eq("id", l.id)
+        // Ended on eBay: nothing left to update there, so stop showing it as live.
+        const patch = e instanceof ListingEndedError ? endedPatch() : { sync_status: "failed", sync_error: msg, pending_changes: pending }
+        await supabase.from("marketplace_listings").update(patch).eq("id", l.id)
         out.push({ listingId: l.id, marketplace: l.marketplace, status: "failed", error: msg })
       }
     } else {

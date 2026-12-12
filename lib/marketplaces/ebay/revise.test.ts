@@ -3,7 +3,8 @@ import { friendlyError } from "@/lib/errors"
 import type { Listing } from "@/lib/types"
 
 vi.mock("./oauth", () => ({ requireUserToken: async () => ({ token: "t" }) }))
-const { LISTING_ENDED, reviseEbayListing } = await import("./revise")
+const { LISTING_ENDED } = await import("./listing-status")
+const { reviseEbayListing } = await import("./revise")
 
 const made = { item_id: "sku1", user_id: "u", offer_id: "o1", external_id: "e1" } as Listing
 const imported = { item_id: "sku1", user_id: "u", offer_id: null, external_id: "e1" } as Listing
@@ -29,10 +30,19 @@ describe("changing the price of an eBay listing", () => {
   it.each([
     ["unpublished", json({ status: "UNPUBLISHED" })],
     ["ended", json({ status: "PUBLISHED", listing: { listingStatus: "ENDED" } })],
-    ["gone", json({ errors: [{ errorId: 25713, message: "This Offer is not available" }] }, 404)],
   ])("says the listing has ended when the offer is %s", async (_, offer) => {
     fetchMock.mockResolvedValueOnce(json({}, 400)).mockResolvedValueOnce(offer)
     expect(await message(made)).toBe(LISTING_ENDED)
+  })
+
+  it.each([["Ended", LISTING_ENDED], ["Active", "eBay"]])("asks by item number when eBay can't find the offer (%s)", async (state, expected) => {
+    fetchMock
+      .mockResolvedValueOnce(json({}, 400))
+      .mockResolvedValueOnce(json({ errors: [{ errorId: 25713, message: "This Offer is not available" }] }, 404))
+      .mockResolvedValueOnce(new Response(`<R><Ack>Success</Ack><Item><ItemID>e1</ItemID><SellingStatus><ListingStatus>${state}</ListingStatus></SellingStatus></Item></R>`))
+    const got = await message(made)
+    expect(got).toContain(expected)
+    if (state === "Active") expect(got).not.toBe(LISTING_ENDED)
   })
 
   it.each([200, 400])("keeps eBay's own reason when the listing is still live (HTTP %i)", async (status) => {

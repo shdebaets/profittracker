@@ -3,10 +3,10 @@
 // offer's description). eBay revises published listings when these change.
 import "server-only"
 import { APP_URL } from "@/lib/email/send"
-import { UserError } from "@/lib/errors"
 import { photoLink } from "@/lib/photo-links"
 import type { Listing } from "@/lib/types"
 import { EbayError, ebayFetch } from "./client"
+import { ebayListingState, ListingEndedError } from "./listing-status"
 import { ebayTitle, toEbayMoney } from "./mapping"
 import { requireUserToken } from "./oauth"
 import { isImportedEbayListing, reviseTradingItem } from "./trading"
@@ -16,8 +16,6 @@ export type ListingChanges = { priceCents?: number; quantity?: number; title?: s
 type InventoryItem = { product?: { title?: string; description?: string; [k: string]: unknown }; [k: string]: unknown }
 type Offer = { listingDescription?: string; [k: string]: unknown }
 
-export const LISTING_ENDED = "This listing has already ended on eBay. Open the item's eBay row and tap End listing, so FlipLedger stops showing it as live."
-
 /** Trading API error 291: revising a listing that has ended. */
 const REVISE_ENDED = 291
 
@@ -26,24 +24,17 @@ async function hasEnded(token: string, listing: Listing, e: unknown) {
   // Sign-in, permission, rate-limit and eBay-side errors say nothing about the listing.
   if (!(e instanceof EbayError) || e.status >= 500 || [401, 403, 429].includes(e.status)) return false
   if (isImportedEbayListing(listing)) return e.has(REVISE_ENDED)
-  if (!listing.offer_id) return false
-  try {
-    const offer = await ebayFetch<{ status?: string; listing?: { listingStatus?: string } }>(token, `/sell/inventory/v1/offer/${encodeURIComponent(listing.offer_id)}`)
-    return offer.status === "UNPUBLISHED" || ["ENDED", "EBAY_ENDED"].includes(offer.listing?.listingStatus ?? "")
-  } catch (err) {
-    return err instanceof EbayError && err.status === 404
-  }
+  return (await ebayListingState(token, listing).catch(() => "unknown")) === "ended"
 }
 
+/** Throws ListingEndedError when eBay refuses the change because the listing has ended. */
 export async function reviseEbayListing(listing: Listing, c: ListingChanges) {
   const { token } = await requireUserToken(listing.user_id)
   try {
     await revise(token, listing, c)
   } catch (e) {
-    if (!(await hasEnded(token, listing, e))) throw e
-    const ended = new UserError(LISTING_ENDED)
-    ended.cause = e
-    throw ended
+    if (await hasEnded(token, listing, e)) throw new ListingEndedError(e)
+    throw e
   }
 }
 

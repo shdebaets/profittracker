@@ -6,11 +6,20 @@ const calls = vi.hoisted(() => ({
   ebay: [] as string[],
   offers: [] as string[],
   poshmarkUserIds: undefined as string[] | undefined,
+  status: [] as string[],
+  statusFails: false,
 }))
 
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/marketplaces/ebay/sync", () => ({
   syncEbaySales: async (_admin: unknown, userId: string) => (calls.ebay.push(userId), { sales: 2 }),
+}))
+vi.mock("@/lib/marketplaces/ebay/listing-status", () => ({
+  checkEbayListingStatus: async (_admin: unknown, userId: string) => {
+    calls.status.push(userId)
+    if (calls.statusFails) throw new Error("eBay down")
+    return { checked: 3, ended: 1, live: 2, unknown: 0 }
+  },
 }))
 vi.mock("@/lib/marketplaces/ebay/offers", () => ({
   runSmartOffers: async (_admin: unknown, userId: string) => (calls.offers.push(userId), { sent: 1 }),
@@ -54,6 +63,8 @@ describe("daily sales sync", () => {
     calls.ebay = []
     calls.offers = []
     calls.poshmarkUserIds = undefined
+    calls.status = []
+    calls.statusFails = false
   })
 
   it("syncs the paid account and skips the unpaid one", async () => {
@@ -62,7 +73,14 @@ describe("daily sales sync", () => {
     expect(calls.ebay).toEqual(["paid"])
     expect(calls.offers).toEqual(["paid"])
     expect(calls.poshmarkUserIds).toEqual(["paid"])
-    expect(body).toMatchObject({ accounts: 2, skipped: 1, sales: 2, offers: 1, failures: 0 })
+    expect(calls.status).toEqual(["paid"])
+    expect(body).toMatchObject({ accounts: 2, skipped: 1, sales: 2, offers: 1, ended: 1, failures: 0 })
+  })
+
+  it("keeps the synced sales when the ended-listing check fails", async () => {
+    calls.statusFails = true
+    vi.spyOn(console, "error").mockImplementationOnce(() => {})
+    expect((await run()).body).toMatchObject({ sales: 2, ended: 0, failures: 1 })
   })
 
   it("refuses a request without the cron secret", async () => {
