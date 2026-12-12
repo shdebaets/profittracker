@@ -11,7 +11,6 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
     <InventoryView
       items={items}
       email={email}
-      focusSearch={params.search === "1"}
       initialChip={CHIPS.includes(filter as Chip) ? (filter as Chip) : "all"}
       staleDays={settings.stale_days}
     />

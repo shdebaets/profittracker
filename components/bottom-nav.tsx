@@ -38,13 +38,13 @@ export function BottomNav({ inventoryCount, expenseCount }: { inventoryCount: nu
               <span className="mt-0.5 text-xs font-semibold text-brand">Add</span>
             </div>
           ) : (
-            <Link key={t.href} href={t.href} className="flex flex-col items-center gap-1">
+            <Link key={t.href} href={t.href} aria-current={isActive(t) ? "page" : undefined} className="group flex flex-col items-center gap-1">
               <span
                 className={cn(
                   "relative grid size-11 place-items-center rounded-2xl transition",
                   isActive(t)
                     ? "bg-brand text-ink"
-                    : "text-muted-foreground",
+                    : "text-muted-foreground group-hover:bg-muted",
                 )}
               >
                 <t.icon className="size-6" />

@@ -89,6 +89,13 @@ export function EntryProvider({
     setState({ kind: "none" })
     setMinimized(false)
   }, [])
+  // The browser's Back button: close an item's details, tuck a form away so its draft survives.
+  const onBack = () => {
+    if (state.kind === "item") return close()
+    touched.current = true
+    setState({ kind: "none" })
+    setMinimized(true)
+  }
   const resume = () => {
     if (!shown) return
     writeSheetStore("minimized", null)
@@ -123,7 +130,8 @@ export function EntryProvider({
     setLastPath(pathname)
     if (state.kind !== "none") {
       setState({ kind: "none" })
-      setMinimized(true)
+      // An item's details hold nothing unsaved, so they just close.
+      setMinimized(state.kind !== "item")
     }
   }
   useEffect(() => {
@@ -191,7 +199,7 @@ export function EntryProvider({
         onBack={() => show({ kind: "item", item: s.item })}
       />
     ) : (
-      <CrosslistUpsell />
+      <CrosslistUpsell inSheet />
     )
   } else if (s?.kind === "edit") {
     header = { title: "Edit Entry", description: `#${s.item.seq}`, icon: <Pencil className="size-5 text-muted-foreground" />, iconClass: "bg-muted" }
@@ -204,6 +212,7 @@ export function EntryProvider({
       <BottomSheet
         open={state.kind !== "none"}
         onOpenChange={(o) => !o && close()}
+        onBack={onBack}
         keepMounted={minimized || state.kind !== "none"}
         {...header}
       >

@@ -1,13 +1,18 @@
 "use client"
 
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { useBackCloses } from "@/components/use-back-closes"
 import { cn } from "@/lib/utils"
 
 export function BottomSheet({
-  open, onOpenChange, keepMounted, icon, iconClass, title, description, children,
+  open, onOpenChange, onBack, closeOnBack = true, keepMounted, icon, iconClass, title, description, children,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** What the browser's Back button does while open. Closes the sheet unless given. */
+  onBack?: () => void
+  /** Off for sheets that open by themselves or whose links close them as they navigate. */
+  closeOnBack?: boolean
   /** Keep the content (and its form state) mounted while closed. */
   keepMounted?: boolean
   icon?: React.ReactNode
@@ -16,6 +21,7 @@ export function BottomSheet({
   description?: string
   children: React.ReactNode
 }) {
+  useBackCloses(open && closeOnBack, onBack ?? (() => onOpenChange(false)))
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
