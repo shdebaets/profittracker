@@ -80,8 +80,9 @@ export async function getConnections(): Promise<MarketplaceConnection[]> {
 
 export async function getExpenses(): Promise<Expense[]> {
   const { supabase } = await requireUser()
-  const rows = await allRows<Expense>(() => supabase.from("expenses").select("*", { count: "exact" }))
-  return rows.sort((a, b) => Date.parse(b.spent_at) - Date.parse(a.spent_at))
+  const rows = await allRows<Expense & { created_at: string }>(() => supabase.from("expenses").select("*", { count: "exact" }))
+  // Same day: the last one added first.
+  return rows.sort((a, b) => Date.parse(b.spent_at) - Date.parse(a.spent_at) || Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 
 export async function getSubscriptions(): Promise<Subscription[]> {
