@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import { EntryForm, type EntryMode, type Prefill } from "./entry-form"
 import { HaulForm } from "./haul-form"
 import { ItemDetail } from "./item-detail"
+import { isPhone } from "@/lib/extension-status"
 import { clearSheetStore, readSheetStore, writeSheetStore } from "./sheet-storage"
 
 type SheetState =
@@ -137,6 +138,15 @@ export function EntryProvider({
   useEffect(() => {
     if (minimized && shown) writeSheetStore("minimized", toStored(shown))
   }, [minimized, shown])
+
+  // Cross-listing on a phone means switching to another app, and the phone may drop this page
+  // meanwhile. Remember the sheet, so it can be picked up again after a reload (row 292).
+  useEffect(() => {
+    if (state.kind !== "crosslist" || !isPhone()) return
+    const remember = () => writeSheetStore("minimized", document.visibilityState === "hidden" ? toStored(state) : null)
+    document.addEventListener("visibilitychange", remember)
+    return () => document.removeEventListener("visibilitychange", remember)
+  }, [state])
 
   const ctx = useMemo<Ctx>(
     () => ({

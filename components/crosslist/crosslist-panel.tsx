@@ -4,7 +4,7 @@ import {
   ArrowLeft, Check, ChevronDown, Copy, ExternalLink, Images, Loader2, Search, Sparkles, Unplug, Wand2,
 } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react"
 import { toast } from "sonner"
 import { aiDraftListing } from "@/app/(app)/actions/ai"
 import { markListingSynced, retryListingSync } from "@/app/(app)/actions/edit"
@@ -16,9 +16,11 @@ import { readSheetStore, writeSheetStore } from "@/components/entry/sheet-storag
 import { FieldLabel, MoneyInput, NativeSelect, TextInput, Toggle } from "@/components/fields"
 import type { Aspect, CategorySuggestion, ConditionOption } from "@/lib/marketplaces/ebay/adapter"
 import { AD_RATE_MAX, AD_RATE_MIN, defaultConditionId, normalizeAdRate } from "@/lib/marketplaces/ebay/mapping"
-import { ITEM_CONDITIONS, MARKETPLACES, type ItemCondition, type Marketplace } from "@/lib/marketplaces/registry"
+import { ITEM_CONDITIONS, MARKETPLACES, type ItemCondition, type Marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
 import { EbayLink } from "@/components/crosslist/ebay-link"
 import { ExtensionHelp } from "@/components/crosslist/extension-help"
+import { copy, listingText, useListingPhotos, type Draft } from "@/components/crosslist/listing-copy"
+import { PhoneKit } from "@/components/crosslist/phone-kit"
 import { delistWithExtension, editWithExtension, extensionCanEdit, listWithExtension, useExtension } from "@/lib/extension"
 import { centsToInput, formatCents, toCents } from "@/lib/money"
 import { missingDetails } from "@/lib/crosslist/readiness"
@@ -26,16 +28,8 @@ import { aiHintsFrom, ebayCategoryQuery, prefillAspects, readHints, type AiHints
 import type { Item, Listing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { GENERIC_ERROR } from "@/lib/errors"
-import { shareInPhoneApp } from "@/lib/phone-app"
-
-type Draft = {
-  title: string
-  description: string
-  condition: ItemCondition | ""
-  brand: string
-  size: string
-  price: string
-}
+import { isPhone } from "@/lib/extension-status"
+import { isOnSite, nextSite } from "@/lib/crosslist/phone-steps"
 
 const draftFrom = (i: Item): Draft => ({
   title: i.title ?? "",
@@ -46,41 +40,8 @@ const draftFrom = (i: Item): Draft => ({
   price: centsToInput(i.list_price_cents),
 })
 
-/** The full text a seller pastes into a marketplace's description box. */
-export function listingText(d: Draft) {
-  const facts = [
-    d.condition && `Condition: ${ITEM_CONDITIONS.find((c) => c.value === d.condition)?.label}`,
-    d.brand && `Brand: ${d.brand}`,
-    d.size && `Size: ${d.size}`,
-  ].filter(Boolean)
-  return [d.description.trim(), facts.join("\n")].filter(Boolean).join("\n\n")
-}
-
-async function copy(text: string, what: string) {
-  if (!text) return void toast.error(`No ${what} to copy yet`)
-  const ok = await navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text))
-  if (ok) toast.success(`${what[0].toUpperCase()}${what.slice(1)} copied`)
-  else toast.error("Couldn't copy. Long-press the field instead")
-}
-
-/** Fallback for browsers/webviews that block the async Clipboard API. */
-function legacyCopy(text: string) {
-  const ta = document.createElement("textarea")
-  ta.value = text
-  ta.setAttribute("readonly", "")
-  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0"
-  // Inside the open sheet, so the dialog's focus trap doesn't block selecting it.
-  ;(document.activeElement?.closest("[role=dialog]") ?? document.body).appendChild(ta)
-  ta.select()
-  ta.setSelectionRange(0, text.length)
-  try {
-    return document.execCommand("copy")
-  } catch {
-    return false
-  } finally {
-    ta.remove()
-  }
-}
+const noSubscribe = () => () => {}
+const ASSISTED = MARKETPLACES.filter((m) => m.mode === "assisted").map((m) => m.id)
 
 export function CrosslistPanel({ item, active, onBack }: { item: Item; active: boolean; onBack: () => void }) {
   // Unsaved edits are kept per tab so a minimised sheet comes back intact after a reload.
@@ -149,6 +110,19 @@ export function CrosslistPanel({ item, active, onBack }: { item: Item; active: b
 
   const listingFor = (m: Marketplace) => item.listings.find((l) => l.marketplace === m.id)
   const anyLive = item.listings.some((l) => l.status === "active")
+
+  // Phones get one step-by-step site at a time, kept through a reload (row 292).
+  const phone = useSyncExternalStore(noSubscribe, isPhone, () => false)
+  const [site, setSite] = useState<MarketplaceId | null>(() => {
+    const kept = readSheetStore<{ itemId: string; site: MarketplaceId }>("crosslist-site")
+    if (kept?.itemId === item.id) return kept.site
+    return (item.listings.find((l) => l.status === "delist_pending")?.marketplace as MarketplaceId) ?? null
+  })
+  function openSite(id: MarketplaceId | null) {
+    setSite(id)
+    writeSheetStore("crosslist-site", id && { itemId: item.id, site: id })
+  }
+  const onSites = MARKETPLACES.filter((m) => isOnSite(item.listings, m.id)).length
 
   return (
     <div className="flex flex-col gap-4">
@@ -219,11 +193,27 @@ export function CrosslistPanel({ item, active, onBack }: { item: Item; active: b
         )}
       </section>
 
-      <p className="-mb-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">Marketplaces</p>
+      <div className="-mb-2 flex items-baseline justify-between gap-2">
+        <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">Marketplaces</p>
+        {phone && item.status === "inventory" && <p className="text-xs font-semibold text-muted-foreground">On {onSites} of {MARKETPLACES.length} sites</p>}
+      </div>
+      {phone && item.status === "inventory" && (
+        <p className="text-sm text-muted-foreground">
+          eBay lists straight from here. For the other sites, FlipLedger gets the photos and text ready and you post it.
+        </p>
+      )}
       <EbayRow item={item} listing={listingFor(MARKETPLACES[0])} status={ebay} draft={draft} saveDraft={saveDraft} hints={ai} />
       {MARKETPLACES.filter((m) => m.mode === "assisted").map((m) => (
-        <AssistedRow key={m.id} item={item} m={m} listing={listingFor(m)} draft={draft} saveDraft={saveDraft} hints={ai} />
+        <AssistedRow
+          key={m.id} item={item} m={m} listing={listingFor(m)} draft={draft} saveDraft={saveDraft} hints={ai}
+          phone={phone ? { visible: active, open: site === m.id, setOpen: (o) => openSite(o ? m.id : null), onListed: () => openSite(nextSite(ASSISTED, item.listings, m.id)) } : null}
+        />
       ))}
+      {phone && item.status === "inventory" && (
+        <p className="text-xs text-muted-foreground">
+          Only on a computer: filling in Mercari, Poshmark and Facebook for you, and taking those listings down for you. Both need the FlipLedger extension in Chrome.
+        </p>
+      )}
 
       {anyLive && (
         <button
@@ -249,16 +239,25 @@ export function CrosslistPanel({ item, active, onBack }: { item: Item; active: b
 }
 
 function RowShell({
-  m, status, children, open, onToggle,
+  m, status, children, open, onToggle, follow = false,
 }: {
   m: Marketplace
   status: React.ReactNode
   children?: React.ReactNode
   open?: boolean
   onToggle?: () => void
+  /** Scroll the row into view when it opens, or the sheet comes back with it open (phones). */
+  follow?: boolean
 }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!follow || !open) return
+    // After the sheet has slid in and taken focus, which would cancel the scroll.
+    const t = setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 350)
+    return () => clearTimeout(t)
+  }, [follow, open])
   return (
-    <div className="rounded-2xl border bg-card">
+    <div ref={ref} className="scroll-mt-2 rounded-2xl border bg-card">
       <button
         type="button" onClick={onToggle} disabled={!onToggle}
         className="flex w-full items-center gap-3 px-4 py-3 text-left"
@@ -468,7 +467,7 @@ function StillNeeded({ missing }: { missing: string[] }) {
 }
 
 function AssistedRow({
-  item, m, listing, draft, saveDraft, hints,
+  item, m, listing, draft, saveDraft, hints, phone,
 }: {
   item: Item
   m: Marketplace
@@ -476,15 +475,23 @@ function AssistedRow({
   draft: Draft
   saveDraft: () => Promise<boolean>
   hints: AiHints | null
+  /** On phones the panel decides which site is open, so "I listed it" can go on to the next one. */
+  phone: { visible: boolean; open: boolean; setOpen: (open: boolean) => void; onListed: () => void } | null
 }) {
   const needsAttention = listing?.status === "delist_pending"
-  const [open, setOpen] = useState(needsAttention)
+  const [openHere, setOpenHere] = useState(needsAttention)
+  const open = phone ? phone.open : openHere
+  const setOpen = phone ? phone.setOpen : setOpenHere
   const live = listing && ["active", "delist_pending", "error"].includes(listing.status)
   const missing = item.status === "inventory" ? missingFor(item, draft) : undefined
   return (
-    <RowShell m={m} status={statusChip(listing, missing)} open={open} onToggle={() => setOpen((o) => !o)}>
+    <RowShell m={m} status={statusChip(listing, missing)} open={open} onToggle={() => setOpen(!open)} follow={phone?.visible}>
       {!listing && missing && missing.length > 0 && <StillNeeded missing={missing} />}
-      {live ? <LiveActions listing={listing} m={m} title={item.title ?? ""} photoUrls={item.photo_urls} /> : item.status === "inventory" && <ListingKit item={item} m={m} draft={draft} saveDraft={saveDraft} hints={hints} />}
+      {live ? <LiveActions listing={listing} m={m} title={item.title ?? ""} photoUrls={item.photo_urls} /> : item.status !== "inventory" ? null : phone ? (
+        <PhoneKit item={item} m={m} draft={draft} saveDraft={saveDraft} hints={hints} onListed={phone.onListed} />
+      ) : (
+        <ListingKit item={item} m={m} draft={draft} saveDraft={saveDraft} hints={hints} />
+      )}
     </RowShell>
   )
 }
@@ -492,8 +499,8 @@ function AssistedRow({
 function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marketplace; draft: Draft; saveDraft: () => Promise<boolean>; hints: AiHints | null }) {
   const [url, setUrl] = useState("")
   const [pending, run] = useRun()
-  const [files, setFiles] = useState<File[] | null>(null)
   const photos = item.photo_urls.slice(0, m.photoLimit)
+  const { files, save } = useListingPhotos(photos, draft.title)
   const ext = useExtension()
   const canAutofill = ext.supports(m.id)
 
@@ -516,38 +523,6 @@ function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marke
     toast.message(`Opening ${m.label}. Check the listing there, then click Publish.`)
   }
 
-  // Fetch photos up front so the share sheet opens straight from the tap (iOS requires that).
-  useEffect(() => {
-    let cancelled = false
-    Promise.all(
-      photos.map(async (u, i) => {
-        const b = await (await fetch(u)).blob()
-        return new File([b], `photo-${i + 1}.jpg`, { type: b.type || "image/jpeg" })
-      }),
-    ).then((f) => !cancelled && setFiles(f), () => !cancelled && setFiles([]))
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photos.join("|")])
-
-  async function sharePhotos() {
-    if (!files?.length) return
-    try {
-      if (await shareInPhoneApp(files, draft.title)) return
-      if (navigator.canShare?.({ files })) return void (await navigator.share({ files, title: draft.title }))
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return
-    }
-    for (const f of files) {
-      const a = document.createElement("a")
-      a.href = URL.createObjectURL(f)
-      a.download = `${(draft.title || "item").slice(0, 40)}-${f.name}`
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-    }
-  }
-
   const btn = "flex h-11 items-center justify-center gap-1.5 rounded-xl border bg-card px-2 text-sm font-semibold"
   return (
     <>
@@ -568,7 +543,7 @@ function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marke
       )}
       {m.extension && <ExtensionHelp ext={ext} />}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={sharePhotos} disabled={!files?.length} className={cn(btn, "col-span-2 disabled:opacity-50")}>
+        <button type="button" onClick={save} disabled={!files?.length} className={cn(btn, "col-span-2 disabled:opacity-50")}>
           {files === null && photos.length ? <Loader2 className="size-4 animate-spin" /> : <Images className="size-4" />}
           {photos.length ? `Save / share ${photos.length} photo${photos.length === 1 ? "" : "s"}` : "No photos yet"}
           {item.photo_urls.length > m.photoLimit && <span className="text-muted-foreground">(max {m.photoLimit})</span>}
