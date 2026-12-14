@@ -83,6 +83,14 @@ function fromEbay(e: Obj): string {
     const quote = why ? ` eBay says: "${why[0].replace(/\s+/g, " ").trim().slice(0, 200)}"` : says
     return `eBay blocked this listing because of a word in the title or description, or a policy issue. Remove slang and anything that could read as drugs, weapons or adult content (eBay filters words like "dope"), then try again.${quote}`
   }
+  // 25020: shipping package details. Seen when the seller's shipping policy charges by weight and none was sent.
+  if (ids.includes(25020)) {
+    const why = firstSentence(raw.replace(/^[^.]*package details\.\s*/i, ""))
+    const quote = why ? ` eBay says: "${why}"` : ""
+    return /weight/i.test(text)
+      ? `eBay needs this item's packed weight, because your shipping policy charges by weight. Fill in Packed weight and try again. If it's already live, add the weight to the listing on eBay.${quote}`
+      : `eBay didn't accept the package details for this item. Check your shipping policy on eBay, then try again.${quote}`
+  }
   if (/picture|image|photo/i.test(text)) return "eBay couldn't use this item's photos. Try again, or remove and re-add the photos."
   // eBay's monthly selling limits ("You can list up to USD 500.00 more in total sales this month").
   const limit = text.match(/list up to (USD|US \$|\$)\s?([\d,.]+) more/i)

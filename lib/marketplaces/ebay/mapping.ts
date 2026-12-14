@@ -77,6 +77,29 @@ export function policyBodies(c: PolicyChoices): Record<PolicyType, Record<string
   }
 }
 
+// ---- Packed weight ----
+
+/** eBay error: the shipping package details (so far always the weight) are missing or not valid. */
+export const EBAY_PACKAGE_ERROR = 25020
+
+/** Catches typos ("120" lb for 12.0). eBay and the carriers set the real limits. */
+export const PACKED_WEIGHT_MAX_LB = 1000
+
+/** Calculated shipping prices each buyer by weight and distance, so eBay refuses a listing without a weight. */
+export const policyNeedsWeight = (policy: { shippingOptions?: { costType?: string }[] }) =>
+  !!policy.shippingOptions?.some((o) => o.costType === "CALCULATED")
+
+/** Pounds and ounces as typed → total ounces. Null when left blank (or zero), NaN when it isn't a weight. */
+export function packedWeightOz(lb: string, oz: string): number | null {
+  const [l, o] = [lb, oz].map((s) => Number(s.trim().replace(",", ".") || 0))
+  const total = Math.round((l * 16 + o) * 10) / 10
+  if (!(l >= 0 && o >= 0) || total > PACKED_WEIGHT_MAX_LB * 16) return NaN
+  return total || null
+}
+
+/** The inventory item's packageWeightAndSize. */
+export const toEbayPackage = (weightOz: number) => ({ weight: { value: weightOz, unit: "OUNCE" } })
+
 /**
  * eBay condition IDs (what a category's condition policy lists) → Inventory API ConditionEnum.
  * Each category allows only some of these, e.g. shoes: 1000/1500/1750/3000; apparel: 1000/1500/1750/2990/3000/3010.

@@ -53,6 +53,22 @@ export function TextInput(props: React.ComponentProps<"input">) {
   )
 }
 
+/** Pounds and ounces side by side. Values are the raw strings the user typed. */
+export function WeightInput({
+  lb, oz, onLb, onOz, id,
+}: { lb: string; oz: string; onLb: (v: string) => void; onOz: (v: string) => void; id?: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {([["lb", "Pounds", lb, onLb, id], ["oz", "Ounces", oz, onOz, undefined]] as const).map(([unit, name, value, onChange, inputId]) => (
+        <label key={unit} className="flex h-12 items-center gap-2 rounded-2xl border bg-muted/60 px-4">
+          <input id={inputId} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-mono font-semibold outline-none" aria-label={name} />
+          <span className="text-sm text-muted-foreground">{unit}</span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
 /** className sizes the wrapper (e.g. width); the select always fills it. */
 export function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
   return (

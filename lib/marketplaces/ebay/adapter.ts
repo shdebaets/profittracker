@@ -3,7 +3,7 @@ import { UserError } from "@/lib/errors"
 import type { ApiAdapter } from "@/lib/marketplaces/types"
 import type { Listing } from "@/lib/types"
 import { EBAY_MARKETPLACE_ID, EbayError, ebayConfig, ebayFetch } from "./client"
-import { EBAY_CONDITION, EBAY_CONDITION_ENUM, ebayTitle, setupGaps, toEbayMoney, type EbayOrder } from "./mapping"
+import { EBAY_CONDITION, EBAY_CONDITION_ENUM, ebayTitle, policyNeedsWeight, setupGaps, toEbayMoney, toEbayPackage, type EbayOrder } from "./mapping"
 import { requireUserToken } from "./oauth"
 import { endTradingItem, isImportedEbayListing, reviseTradingItem } from "./trading"
 
@@ -25,6 +25,8 @@ export type PublishInput = {
   conditionId?: string
   aspects: Record<string, string[]>
   imageUrls: string[]
+  /** Packed weight in ounces. eBay insists on it when the shipping policy charges by weight. */
+  weightOz?: number
 }
 
 export async function publishToEbay(userId: string, input: PublishInput) {
@@ -47,6 +49,7 @@ export async function publishToEbay(userId: string, input: PublishInput) {
       availability: { shipToLocationAvailability: { quantity: input.quantity } },
       condition: (input.conditionId && EBAY_CONDITION_ENUM[input.conditionId]) || EBAY_CONDITION[input.item.condition ?? "good"],
       product: { title, description, aspects, imageUrls: input.imageUrls.slice(0, 24) },
+      ...(input.weightOz ? { packageWeightAndSize: toEbayPackage(input.weightOz) } : {}),
     },
   })
 
@@ -204,6 +207,23 @@ export async function categoryAspects(userId: string, categoryId: string): Promi
       freeText: a.aspectConstraint.aspectMode !== "SELECTION_ONLY",
       values: (a.aspectValues ?? []).slice(0, 200).map((v) => v.localizedValue),
     }))
+}
+
+/**
+ * Does the seller's chosen shipping policy need a packed weight? Read from eBay each time, because
+ * they can change the policy there. False when it can't be read: the form then leaves the weight
+ * optional, and eBay's own refusal (25020) still asks for it.
+ */
+export async function shippingNeedsWeight(userId: string): Promise<boolean> {
+  try {
+    const { token, account } = await requireUserToken(userId)
+    const id = account.settings.fulfillmentPolicyId
+    if (!id) return false
+    return policyNeedsWeight(await ebayFetch(token, `/sell/account/v1/fulfillment_policy/${encodeURIComponent(id)}`))
+  } catch (e) {
+    console.error("[ebay shipping policy]", e)
+    return false
+  }
 }
 
 export type ConditionOption = { id: string; label: string }

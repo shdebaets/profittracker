@@ -58,6 +58,15 @@ describe("friendlyError", () => {
       expect(out).toMatch(/^eBay blocked this listing because of a word/)
       expect(out).toContain('eBay says: "The title and/or description may contain improper words, or the listing or seller may be in violation of eBay policy."')
     })
+    it("a missing package weight (25020, seen in production) points at the weight field", () => {
+      const opener = "The eBay listing associated with the inventory item, or the unpublished offer has invalid shipping package details. "
+      const out = friendlyError(ebay(400, `${opener}The package weight is not valid or is missing. Provide a valid number for the weight.`, 25020))
+      expect(out).toMatch(/^eBay needs this item's packed weight.*Fill in Packed weight/)
+      expect(out).toContain('eBay says: "The package weight is not valid or is missing."')
+      expect(friendlyError(ebay(400, `${opener}The package type is not valid.`, 25020))).toBe(
+        'eBay didn\'t accept the package details for this item. Check your shipping policy on eBay, then try again. eBay says: "The package type is not valid."',
+      )
+    })
     it("one-word guesses end with eBay's own sentence", () => {
       expect(friendlyError(ebay(400, "A user error has occurred. The title is too long."))).toBe(
         'eBay didn\'t accept the title. Shorten it or remove special characters. eBay says: "The title is too long."',
