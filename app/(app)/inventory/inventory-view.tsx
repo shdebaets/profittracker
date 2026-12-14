@@ -21,6 +21,7 @@ import { itemSale, presetFor, storeRefundCents, summarize } from "@/lib/profit"
 import type { Item } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+const PAGE = 100
 type Tab = "all" | "sales" | "stock"
 const TIME: { value: Range; label: string }[] = [
   { value: "today", label: "Day" },
@@ -47,6 +48,7 @@ export function InventoryView({
   const [query, setQuery] = useState("")
   const [chip, setChip] = useState<Chip>(initialChip)
   // Multi-select for bulk reprice. Only unsold items can be picked.
+  const [page, setPage] = useState({ view: "", shown: PAGE })
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const isStale = (i: Item) => i.status === "inventory" && daysSitting(i) >= staleDays
@@ -100,6 +102,10 @@ export function InventoryView({
       (i.cost_cents / 100).toFixed(2).includes(q)
     )
   })
+
+  // Cards are drawn a page at a time. Counts, search, totals and the CSV always cover everything.
+  const view = JSON.stringify([tab, time, chip, q])
+  const shown = page.view === view ? page.shown : PAGE
 
   // One run takes REPRICE_MAX items, so "Select all" stops there.
   const selectable = visible.filter((i) => i.status === "inventory").slice(0, REPRICE_MAX)
@@ -389,12 +395,17 @@ export function InventoryView({
       )}
 
       <div className="flex flex-col gap-3">
-        {visible.map((i) =>
+        {visible.slice(0, shown).map((i) =>
           selecting && i.status === "inventory" ? (
             <ItemCard key={i.id} item={i} selected={selected.has(i.id)} onOpen={() => toggle(i.id)} />
           ) : (
             <ItemCard key={i.id} item={i} onOpen={() => openItem(i)} />
           ),
+        )}
+        {visible.length > shown && (
+          <button onClick={() => setPage({ view, shown: shown + PAGE })} className="flex h-12 items-center justify-center rounded-2xl border bg-card font-semibold">
+            Show more ({(visible.length - shown).toLocaleString("en-US")} left)
+          </button>
         )}
         {!visible.length && (
           <div className="rounded-3xl border border-dashed bg-card/50 p-8 text-center text-muted-foreground">

@@ -5,6 +5,7 @@ import { signPaths } from "@/lib/photos"
 import type { Haul } from "@/lib/lots"
 import type { LastReprice } from "@/lib/reprice"
 import type { TaxPlatform } from "@/lib/tax"
+import { allRows } from "@/lib/supabase/all-rows"
 import { requireUser } from "@/lib/supabase/server"
 import type { CancelledSale, Expense, Item, MarketplaceConnection, Settings, Subscription } from "@/lib/types"
 
@@ -12,16 +13,13 @@ import { DEFAULT_SETTINGS } from "@/lib/data-defaults"
 
 export { DEFAULT_SETTINGS }
 
+/** Every item, newest first. Signs only the cover photo; the item sheet signs the rest when it opens. */
 export async function getItems(): Promise<Item[]> {
   const { supabase } = await requireUser()
-  const { data, error } = await supabase
-    .from("items")
-    .select("*, listings:marketplace_listings(*)")
-    .order("seq", { ascending: false })
-  if (error) throw error
-  const rows = data as Omit<Item, "photo_urls">[]
-  const urls = await signPaths(supabase, rows.flatMap((r) => r.photo_paths ?? []))
-  return rows.map((r) => ({ ...r, photo_urls: (r.photo_paths ?? []).map((p) => urls.get(p) ?? "") }))
+  const rows = await allRows<Omit<Item, "photo_urls">>(() => supabase.from("items").select("*, listings:marketplace_listings(*)", { count: "exact" }))
+  rows.sort((a, b) => b.seq - a.seq)
+  const urls = await signPaths(supabase, rows.flatMap((r) => r.photo_paths?.slice(0, 1) ?? []))
+  return rows.map((r) => ({ ...r, photo_urls: (r.photo_paths ?? []).slice(0, 1).map((p) => urls.get(p) ?? "") }))
 }
 
 /** Sold items with what each marketplace said about the sale, newest first. Signs only the cover photo. */
@@ -82,9 +80,9 @@ export async function getConnections(): Promise<MarketplaceConnection[]> {
 
 export async function getExpenses(): Promise<Expense[]> {
   const { supabase } = await requireUser()
-  const { data, error } = await supabase.from("expenses").select("*").order("spent_at", { ascending: false })
-  if (error) throw error
-  return data as Expense[]
+  const rows = await allRows<Expense & { created_at: string }>(() => supabase.from("expenses").select("*", { count: "exact" }))
+  // Same day: the last one added first.
+  return rows.sort((a, b) => Date.parse(b.spent_at) - Date.parse(a.spent_at) || Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 
 export async function getSubscriptions(): Promise<Subscription[]> {

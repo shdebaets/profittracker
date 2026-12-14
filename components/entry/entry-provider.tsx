@@ -1,6 +1,6 @@
 "use client"
 
-import { DollarSign, Package, PackagePlus, Pencil, Share2, Sparkles, X } from "lucide-react"
+import { DollarSign, Loader2, Package, PackagePlus, Pencil, Share2, Sparkles, X } from "lucide-react"
 import { usePathname } from "next/navigation"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { loadItem } from "@/app/(app)/actions/items"
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import { EntryForm, type EntryMode, type Prefill } from "./entry-form"
 import { HaulForm } from "./haul-form"
 import { ItemDetail } from "./item-detail"
+import { useAllPhotos } from "./use-all-photos"
 import { clearSheetStore, readSheetStore, writeSheetStore } from "./sheet-storage"
 
 type SheetState =
@@ -148,7 +149,9 @@ export function EntryProvider({
     [show],
   )
 
-  const s = shown && "item" in shown ? { ...shown, item: fresh.get(shown.item.id) ?? shown.item } : shown
+  const latest = shown && "item" in shown ? (fresh.get(shown.item.id) ?? shown.item) : null
+  const photos = useAllPhotos(latest, formKey)
+  const s = shown && "item" in shown ? { ...shown, item: photos.item ?? shown.item } : shown
   let header: { title: string; description: string; icon: React.ReactNode; iconClass: string } = {
     title: "", description: "", icon: null, iconClass: "",
   }
@@ -204,6 +207,19 @@ export function EntryProvider({
   } else if (s?.kind === "edit") {
     header = { title: "Edit Entry", description: `#${s.item.seq}`, icon: <Pencil className="size-5 text-muted-foreground" />, iconClass: "bg-muted" }
     body = <EntryForm key={formKey} variant="edit" item={s.item} defaultReturnDays={defaultReturnDays} onDone={close} />
+  }
+
+  // These use every photo, so they wait for the links instead of starting without some.
+  if (s && s.kind !== "item" && "item" in s && photos.state !== "ready") {
+    body =
+      photos.state === "loading" ? (
+        <p className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading photos…</p>
+      ) : (
+        <div className="flex flex-col items-center gap-3 py-12 text-sm text-muted-foreground">
+          Couldn&apos;t load this item&apos;s photos.
+          <button onClick={photos.retry} className="rounded-xl border bg-card px-4 py-2 font-semibold text-foreground">Try again</button>
+        </div>
+      )
   }
 
   return (
