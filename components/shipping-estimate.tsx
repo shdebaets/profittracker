@@ -4,7 +4,7 @@ import { Package, Sparkles } from "lucide-react"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { guessPackage } from "@/app/(app)/actions/shipping"
-import { FieldLabel, TextInput } from "@/components/fields"
+import { FieldLabel, TextInput, WeightInput } from "@/components/fields"
 import { formatCents } from "@/lib/money"
 import { BOX_PRESETS, cheapestTypical, estimateShipping, type BoxPresetId } from "@/lib/shipping/estimate"
 import { USPS_PRICES_EFFECTIVE } from "@/lib/shipping/usps-prices"
@@ -60,16 +60,7 @@ export function ShippingEstimate({ title = "", onUse }: { title?: string; onUse?
 
       <div>
         <FieldLabel>Packed weight</FieldLabel>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="flex h-12 items-center gap-2 rounded-2xl border bg-muted/60 px-4">
-            <input inputMode="decimal" value={lb} onChange={(e) => setLb(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-mono font-semibold outline-none" aria-label="Pounds" />
-            <span className="text-sm text-muted-foreground">lb</span>
-          </label>
-          <label className="flex h-12 items-center gap-2 rounded-2xl border bg-muted/60 px-4">
-            <input inputMode="decimal" value={oz} onChange={(e) => setOz(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-mono font-semibold outline-none" aria-label="Ounces" />
-            <span className="text-sm text-muted-foreground">oz</span>
-          </label>
-        </div>
+        <WeightInput lb={lb} oz={oz} onLb={setLb} onOz={setOz} />
       </div>
 
       <div>

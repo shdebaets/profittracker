@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { decrypt, encrypt } from "@/lib/crypto"
 import { fitWithin } from "@/lib/image"
 import { challengeResponse } from "./deletion"
-import { adFeeCents, canPromote, defaultConditionId, EBAY_CONDITION_ENUM, EBAY_MARKETING_SCOPE, formatAdRate, normalizeAdRate, ebayTitle, missingPolicies, ordersToSales, policyBodies, setupGaps, type EbayOrder } from "./mapping"
+import { adFeeCents, canPromote, defaultConditionId, EBAY_CONDITION_ENUM, EBAY_MARKETING_SCOPE, formatAdRate, normalizeAdRate, ebayTitle, missingPolicies, ordersToSales, packedWeightOz, policyBodies, policyNeedsWeight, setupGaps, toEbayPackage, type EbayOrder } from "./mapping"
 
 describe("ordersToSales", () => {
   const order: EbayOrder = {
@@ -181,5 +181,28 @@ describe("Promoted Listings", () => {
     expect(canPromote(null)).toBe(false)
     expect(canPromote(["https://api.ebay.com/oauth/api_scope"])).toBe(false)
     expect(canPromote([EBAY_MARKETING_SCOPE])).toBe(true)
+  })
+})
+
+describe("packed weight", () => {
+  it("adds pounds and ounces, in ounces", () => {
+    expect(packedWeightOz("2", "4")).toBe(36)
+    expect(packedWeightOz("", "20.5")).toBe(20.5)
+    expect(packedWeightOz("1,5", "")).toBe(24)
+  })
+  it("is blank when nothing (or zero) is typed, and NaN when it isn't a weight", () => {
+    expect(packedWeightOz("", " ")).toBeNull()
+    expect(packedWeightOz("0", "0")).toBeNull()
+    for (const [lb, oz] of [["1.2.3", ""], ["two", ""], ["-1", "20"], ["1001", ""]]) expect(packedWeightOz(lb, oz)).toBeNaN()
+  })
+  it("is sent the way eBay's docs show it", () => {
+    expect(toEbayPackage(20.5)).toEqual({ weight: { value: 20.5, unit: "OUNCE" } })
+  })
+  it("is needed when any shipping option is calculated, at home or abroad", () => {
+    expect(policyNeedsWeight({ shippingOptions: [{ costType: "FLAT_RATE" }, { costType: "CALCULATED" }] })).toBe(true)
+    expect(policyNeedsWeight({ shippingOptions: [{ costType: "FLAT_RATE" }] })).toBe(false)
+    expect(policyNeedsWeight({})).toBe(false)
+    // The starter policy FlipLedger makes is flat rate.
+    expect(policyNeedsWeight(policyBodies({ shipping: { free: false, costCents: 899, handlingDays: 2 }, returns: { accepted: true } }).fulfillment)).toBe(false)
   })
 })

@@ -10,11 +10,13 @@ import { applySaleChecks, type SaleCheckOutcome } from "@/lib/crosslist/assisted
 import { takeDown } from "@/lib/crosslist/engine"
 import { adapters, saleCheckStore, supabaseStore } from "@/lib/crosslist/store"
 import {
-  categoryAspects, categoryConditions, publishToEbay, suggestCategories,
+  categoryAspects, categoryConditions, publishToEbay, shippingNeedsWeight, suggestCategories,
   type Aspect, type CategorySuggestion, type ConditionOption,
 } from "@/lib/marketplaces/ebay/adapter"
-import { ebayConfig } from "@/lib/marketplaces/ebay/client"
-import { AD_RATE_DEFAULT, AD_RATE_MAX, AD_RATE_MIN, canPromote, normalizeAdRate, setupGaps } from "@/lib/marketplaces/ebay/mapping"
+import { EbayError, ebayConfig } from "@/lib/marketplaces/ebay/client"
+import {
+  AD_RATE_DEFAULT, AD_RATE_MAX, AD_RATE_MIN, canPromote, EBAY_PACKAGE_ERROR, normalizeAdRate, PACKED_WEIGHT_MAX_LB, setupGaps,
+} from "@/lib/marketplaces/ebay/mapping"
 import { authorizeUrl, getUserToken, requireUserToken } from "@/lib/marketplaces/ebay/oauth"
 import { promoteListing } from "@/lib/marketplaces/ebay/promote"
 import { createPolicies, ensureLocation, loadPolicies, saveSettings } from "@/lib/marketplaces/ebay/setup"
@@ -254,15 +256,17 @@ export async function ebayCategories(q: string): Promise<Result<CategorySuggesti
   }
 }
 
-/** Everything eBay needs for a category: item specifics and the conditions it allows. */
+/** Everything eBay needs for a category: item specifics, the conditions it allows, and whether shipping needs a weight. */
 export async function ebayCategoryDetails(
   categoryId: string,
-): Promise<Result<{ aspects: Aspect[]; conditions: ConditionOption[]; conditionRequired: boolean }>> {
+): Promise<Result<{ aspects: Aspect[]; conditions: ConditionOption[]; conditionRequired: boolean; weightRequired: boolean }>> {
   try {
     const id = z.string().regex(/^\d+$/).parse(categoryId)
     const { userId } = await requireMember()
-    const [aspects, cond] = await Promise.all([categoryAspects(userId, id), categoryConditions(userId, id)])
-    return { ok: true, data: { aspects, conditions: cond.options, conditionRequired: cond.required } }
+    const [aspects, cond, weightRequired] = await Promise.all([
+      categoryAspects(userId, id), categoryConditions(userId, id), shippingNeedsWeight(userId),
+    ])
+    return { ok: true, data: { aspects, conditions: cond.options, conditionRequired: cond.required, weightRequired } }
   } catch (e) {
     return fail(e) as { ok: false; error: string }
   }
@@ -275,6 +279,8 @@ const publishSchema = z.object({
   aspects: z.record(z.string(), z.array(z.string().trim().min(1).max(65)).max(30)),
   /** Promote at this ad rate (percent) right after listing; null/absent = don't promote. */
   adRate: z.number().nullable().optional(),
+  /** Packed weight in ounces; null/absent when the seller left it blank. */
+  weightOz: z.number().positive("Enter the packed weight").max(PACKED_WEIGHT_MAX_LB * 16, "Check the packed weight").nullable().optional(),
 })
 
 const adRateSchema = z
@@ -300,7 +306,7 @@ async function promoteOnEbay(userId: string, listing: { id: string; external_id:
 export async function publishEbay(
   itemId: string,
   input: z.input<typeof publishSchema>,
-): Promise<Result<{ promoteError?: string }>> {
+): Promise<{ ok: true; data: { promoteError?: string } } | { ok: false; error: string; weightRefused?: boolean }> {
   try {
     const p = publishSchema.parse(input)
     const adRate = p.adRate == null ? null : adRateSchema.parse(p.adRate)
@@ -321,6 +327,7 @@ export async function publishEbay(
       conditionId: p.conditionId,
       aspects: Object.fromEntries(Object.entries(p.aspects).filter(([, v]) => v.length)),
       imageUrls: ((item.photo_paths as string[]) ?? []).map((path) => photoLink(origin, path)),
+      weightOz: p.weightOz ?? undefined,
     })
     const { data: listing, error: upErr } = await supabase
       .from("marketplace_listings")
@@ -357,7 +364,8 @@ export async function publishEbay(
     revalidatePath("/", "layout")
     return { ok: true, data: { promoteError } }
   } catch (e) {
-    return fail(e) as { ok: false; error: string }
+    const weightRefused = e instanceof EbayError && e.has(EBAY_PACKAGE_ERROR) && /weight/i.test(e.message)
+    return { ...(fail(e) as { ok: false; error: string }), weightRefused }
   }
 }
 

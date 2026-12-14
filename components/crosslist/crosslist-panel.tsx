@@ -13,9 +13,9 @@ import {
   markAssistedListed, promoteEbayListing, publishEbay, saveListingDetails, type EbayStatus,
 } from "@/app/(app)/actions/crosslist"
 import { readSheetStore, writeSheetStore } from "@/components/entry/sheet-storage"
-import { FieldLabel, MoneyInput, NativeSelect, TextInput, Toggle } from "@/components/fields"
+import { FieldLabel, MoneyInput, NativeSelect, TextInput, Toggle, WeightInput } from "@/components/fields"
 import type { Aspect, CategorySuggestion, ConditionOption } from "@/lib/marketplaces/ebay/adapter"
-import { AD_RATE_MAX, AD_RATE_MIN, defaultConditionId, normalizeAdRate } from "@/lib/marketplaces/ebay/mapping"
+import { AD_RATE_MAX, AD_RATE_MIN, defaultConditionId, normalizeAdRate, packedWeightOz } from "@/lib/marketplaces/ebay/mapping"
 import { ITEM_CONDITIONS, MARKETPLACES, type ItemCondition, type Marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
 import { EbayLink } from "@/components/crosslist/ebay-link"
 import { ExtensionHelp } from "@/components/crosslist/extension-help"
@@ -736,7 +736,12 @@ function EbayPublish({
   const [conditionId, setConditionId] = useState("")
   const [values, setValues] = useState<Record<string, string>>({})
   const [price, setPrice] = useState(draft.price)
+  const [lb, setLb] = useState("")
+  const [oz, setOz] = useState("")
+  // From the seller's shipping policy, or from eBay refusing the listing over its weight (25020).
+  const [weightRequired, setWeightRequired] = useState(false)
   const [busy, startBusy] = useTransition()
+  const weightOz = packedWeightOz(lb, oz)
 
   function findCategories() {
     startBusy(async () => {
@@ -762,6 +767,7 @@ function EbayPublish({
       setAspects(list)
       setConditions(allowed)
       setConditionRequired(req)
+      setWeightRequired((was) => was || res.data.weightRequired)
       setConditionId(defaultConditionId(draft.condition || null, allowed.map((o) => o.id)) ?? "")
       setValues((v) => ({
         ...Object.fromEntries(list.map((a) => [a.name, a.name === "Brand" ? draft.brand : a.name === "Size" ? draft.size : ""])),
@@ -796,6 +802,7 @@ function EbayPublish({
     cat && aspects && conditionRequired && conditions.length > 0 && !conditionId && "Condition",
     ...(aspects?.filter((a) => a.required && !values[a.name]?.trim()).map((a) => a.name) ?? []),
     toCents(price) < 99 && "Price (at least $0.99)",
+    Number.isNaN(weightOz) ? "Packed weight (check the numbers)" : weightRequired && weightOz == null && "Packed weight",
     promoting && parseRate(adRate) == null && `Ad rate (${AD_RATE_MIN}–${AD_RATE_MAX}%)`,
   ].filter((x): x is string => !!x)
 
@@ -811,8 +818,12 @@ function EbayPublish({
           Object.entries(values).map(([k, v]) => [k, v.split(",").map((x) => x.trim()).filter(Boolean)]),
         ),
         adRate: promoting ? parseRate(adRate) : null,
+        weightOz,
       })
-      if (!res.ok) return void toast.error(res.error)
+      if (!res.ok) {
+        if (res.weightRefused) setWeightRequired(true)
+        return void toast.error(res.error, res.weightRefused ? { duration: 10_000 } : undefined)
+      }
       const listed = sandbox ? "Listed on eBay (sandbox)" : "Listed on eBay!"
       if (res.data.promoteError) toast.warning(`${listed} It isn't promoted yet. ${res.data.promoteError}`, { duration: 10_000 })
       else toast.success(promoting ? `${listed} Promoted at ${parseRate(adRate)}%.` : listed)
@@ -896,6 +907,17 @@ function EbayPublish({
         <FieldLabel>eBay price<span className="text-loss"> *</span></FieldLabel>
         <MoneyInput value={price} onChange={setPrice} />
       </div>
+      {aspects && (
+        <div>
+          <FieldLabel htmlFor="ebay-weight">Packed weight{weightRequired && <span className="text-loss"> *</span>}</FieldLabel>
+          <WeightInput id="ebay-weight" lb={lb} oz={oz} onLb={setLb} onOz={setOz} />
+          <p className="mt-1 text-xs text-muted-foreground">
+            {weightRequired
+              ? "Item, box and packing together. Your eBay shipping policy charges by weight, so eBay needs it."
+              : "Optional. Item, box and packing together. eBay only needs it when your shipping price depends on weight."}
+          </p>
+        </div>
+      )}
       <PromoteFields on={promote} setOn={setPromote} rate={adRate} setRate={setAdRate} canPromote={status.canPromote} />
       {cat && aspects && missing.length > 0 && (
         <p className="text-sm text-loss">Still needed: {missing.join(", ")}</p>
