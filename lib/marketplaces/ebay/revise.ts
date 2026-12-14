@@ -32,6 +32,8 @@ export async function reviseEbayListing(listing: Listing, c: ListingChanges) {
   const { token } = await requireUserToken(listing.user_id)
   try {
     await revise(token, listing, c)
+    // So a real change can be confirmed in the Vercel logs (row 287): search "[ebay revised]".
+    console.log("[ebay revised]", JSON.stringify({ userId: listing.user_id, listing: listing.external_id, imported: isImportedEbayListing(listing), changed: Object.keys(c).filter((k) => c[k as keyof ListingChanges] !== undefined && !(k === "photoPaths" && isImportedEbayListing(listing))), priceCents: c.priceCents }))
   } catch (e) {
     if (await hasEnded(token, listing, e)) throw new ListingEndedError(e)
     throw e

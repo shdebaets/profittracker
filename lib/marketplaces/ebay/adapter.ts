@@ -93,6 +93,15 @@ async function findOfferId(token: string, sku: string) {
   return id
 }
 
+/** The offer behind a live listing FlipLedger made for this SKU; null when eBay doesn't confirm it. */
+export async function offerIdForListing(token: string, sku: string, listingId: string): Promise<string | null> {
+  const r = await ebayFetch<{ offers?: { offerId: string; listing?: { listingId?: string } }[] }>(
+    token,
+    `/sell/inventory/v1/offer?sku=${encodeURIComponent(sku)}&marketplace_id=${EBAY_MARKETPLACE_ID}`,
+  ).catch(() => null)
+  return r?.offers?.find((o) => o.listing?.listingId === listingId)?.offerId ?? null
+}
+
 export const ebayAdapter: ApiAdapter = {
   async end(listing: Listing) {
     // Imported from eBay (row 269): made on ebay.com, so only the Trading API can end it.

@@ -17,6 +17,7 @@ import { FieldLabel, MoneyInput, NativeSelect, TextInput, Toggle } from "@/compo
 import type { Aspect, CategorySuggestion, ConditionOption } from "@/lib/marketplaces/ebay/adapter"
 import { AD_RATE_MAX, AD_RATE_MIN, defaultConditionId, normalizeAdRate } from "@/lib/marketplaces/ebay/mapping"
 import { ITEM_CONDITIONS, MARKETPLACES, type ItemCondition, type Marketplace } from "@/lib/marketplaces/registry"
+import { EbayLink } from "@/components/crosslist/ebay-link"
 import { ExtensionHelp } from "@/components/crosslist/extension-help"
 import { delistWithExtension, editWithExtension, extensionCanEdit, listWithExtension, useExtension } from "@/lib/extension"
 import { centsToInput, formatCents, toCents } from "@/lib/money"
@@ -94,6 +95,13 @@ export function CrosslistPanel({ item, active, onBack }: { item: Item; active: b
     k === "price" ? toCents(draft.price) !== toCents(saved.price) : draft[k].trim() !== saved[k],
   )
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }))
+  // Linking an eBay listing fills in a blank list price on the server. Follow it here unless the price
+  // was edited, or "Save details" would wipe it again.
+  const [seenPrice, setSeenPrice] = useState(saved.price)
+  if (seenPrice !== saved.price) {
+    setSeenPrice(saved.price)
+    if (toCents(draft.price) === toCents(seenPrice)) set("price", saved.price)
+  }
   // AI suggestions for eBay's category/specifics and the other sites, kept on the item (items.ai_hints).
   const [ai, setAi] = useState<AiHints | null>(() => readHints(item.ai_hints))
   const [aiPending, startAi] = useTransition()
@@ -625,18 +633,28 @@ function EbayRow({
   else if (!status.configured) body = <p className="text-sm text-muted-foreground">eBay listing isn&apos;t switched on for this app yet (API keys pending).</p>
   else if (!status.connected)
     body = (
-      <Link replace href="/settings#marketplaces" className="flex h-11 items-center justify-center rounded-xl bg-blue-600 font-bold text-white">
-        Connect eBay in Settings
-      </Link>
+      <>
+        <p className="text-sm text-muted-foreground">Connect eBay to list this item, or to link it if you already listed it there.</p>
+        <Link replace href="/settings#marketplaces" className="flex h-11 items-center justify-center rounded-xl bg-blue-600 font-bold text-white">
+          Connect eBay in Settings
+        </Link>
+      </>
     )
-  else if (status.gaps.length)
+  else
     body = (
-      <p className="text-sm">
-        Almost there: add {status.gaps.join(", ")} in{" "}
-        <Link replace href="/settings#marketplaces" className="font-semibold text-profit underline">Settings</Link>.
-      </p>
+      <>
+        {/* Linking needs only the connection, so it's offered before the seller's policies are set up. */}
+        <EbayLink itemId={item.id} username={status.username} />
+        {status.gaps.length ? (
+          <p className="text-sm">
+            To list new items from FlipLedger, add {status.gaps.join(", ")} in{" "}
+            <Link replace href="/settings#marketplaces" className="font-semibold text-profit underline">Settings</Link>.
+          </p>
+        ) : (
+          <EbayPublish item={item} draft={draft} saveDraft={saveDraft} status={status} hints={hints} />
+        )}
+      </>
     )
-  else body = <EbayPublish item={item} draft={draft} saveDraft={saveDraft} status={status} hints={hints} />
 
   // Readiness only once eBay itself is set up; until then the row says what eBay needs.
   const missing = item.status === "inventory" && status?.connected && !status.gaps.length ? missingFor(item, draft) : undefined
