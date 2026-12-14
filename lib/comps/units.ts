@@ -169,15 +169,14 @@ export async function loadUnitHistory(ids: string[]): Promise<UnitHistory> {
   const since = etDay(new Date(Date.now() - 95 * 86_400_000))
   const admin = createAdminClient()
   try {
-    for (let i = 0; i < unique.length; i += 300) {
-      const { data, error } = await admin
-        .from("comp_item_counts")
-        .select("item_id, day, sold_qty")
-        .in("item_id", unique.slice(i, i + 300))
-        .gte("day", since)
-        .limit(30_000)
-      if (error) throw error
-      for (const r of data ?? []) out.set(r.item_id, [...(out.get(r.item_id) ?? []), { day: r.day, qty: r.sold_qty }])
+    // One row a day per listing, and Supabase returns 1,000 rows a request: 10 listings × 96 days fit in one.
+    const batches = Array.from({ length: Math.ceil(unique.length / 10) }, (_, i) => unique.slice(i * 10, i * 10 + 10))
+    for (let i = 0; i < batches.length; i += 10) {
+      const pages = await Promise.all(batches.slice(i, i + 10).map((ids) =>
+        admin.from("comp_item_counts").select("item_id, day, sold_qty").in("item_id", ids).gte("day", since),
+      ))
+      for (const { error } of pages) if (error) throw error
+      for (const r of pages.flatMap((p) => p.data ?? [])) out.set(r.item_id, [...(out.get(r.item_id) ?? []), { day: r.day, qty: r.sold_qty }])
     }
   } catch (e) {
     console.error("[comp units] history", e)

@@ -75,8 +75,8 @@ export async function ebayListingState(
 
 class CallLimitError extends Error {}
 
-/** Count one Trading call before making it; throws once today's share is used up (or can't be counted). */
-async function spendCall(admin: SupabaseClient) {
+/** Count one Trading lookup before making it (status checks, and relist checks when importing); throws once today's share is used up (or can't be counted). */
+export async function spendCall(admin: SupabaseClient) {
   const { data, error } = await admin.rpc("comp_count_add", { p_key: `ebay-status-calls:${new Date().toISOString().slice(0, 10)}`, p_n: 1 })
   if (error) throw error
   if (Number(data) > DAILY_CALL_LIMIT) throw new CallLimitError("Daily eBay listing check limit reached")

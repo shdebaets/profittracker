@@ -77,6 +77,14 @@ export async function fetchItemStatus(token: string, itemId: string): Promise<st
   return tag(xml.match(/<SellingStatus>[\s\S]*?<\/SellingStatus>/)?.[0] ?? "", "ListingStatus")
 }
 
+/** The item number a listing was relisted from, or null when eBay doesn't call it a relist. Reads only. */
+export async function fetchRelistParent(token: string, itemId: string): Promise<string | null> {
+  const xml = await tradingCall(token, "GetItem", `<ItemID>${esc(itemId)}</ItemID>`)
+  check(xml)
+  const parent = tag(xml, "RelistParentID")
+  return tag(xml, "ItemID") === itemId && parent && /^\d{9,15}$/.test(parent) ? parent : null
+}
+
 /** eBay error 1047: the listing already ended (sold out, or ended by the seller). */
 const ALREADY_ENDED = 1047
 

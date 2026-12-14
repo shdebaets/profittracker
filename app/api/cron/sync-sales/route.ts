@@ -7,6 +7,7 @@ import { checkEbayListingStatus } from "@/lib/marketplaces/ebay/listing-status"
 import { runSmartOffers } from "@/lib/marketplaces/ebay/offers"
 import { syncEbaySales } from "@/lib/marketplaces/ebay/sync"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { allRows } from "@/lib/supabase/all-rows"
 import { cronMemberLookup, onlyMembers } from "@/lib/whop/members"
 
 export const maxDuration = 300
@@ -53,14 +54,15 @@ export async function GET(request: NextRequest) {
   // Poshmark: members' listings not already checked in the last hour.
   let poshmark = 0
   try {
-    const { data: owners, error: ownersErr } = await admin
-      .from("marketplace_listings")
-      .select("user_id")
-      .eq("marketplace", "poshmark")
-      .in("status", ["active", "delist_pending"])
-      .not("external_url", "is", null)
-    if (ownersErr) throw ownersErr
-    const userIds = await onlyMembers((owners ?? []).map((o) => o.user_id), isMember)
+    const owners = await allRows(() =>
+      admin
+        .from("marketplace_listings")
+        .select("id, user_id")
+        .eq("marketplace", "poshmark")
+        .in("status", ["active", "delist_pending"])
+        .not("external_url", "is", null),
+    )
+    const userIds = await onlyMembers(owners.map((o) => o.user_id), isMember)
     poshmark = (await checkPoshmarkListings(admin, admin, { staleMs: 60 * 60_000, limit: 500, userIds })).sales.length
   } catch (e) {
     failures.push("poshmark")

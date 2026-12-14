@@ -3,16 +3,18 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { UserError } from "@/lib/errors"
-import { planImport, type ImportCandidate, type ImportPlan } from "@/lib/import/plan"
+import { endedEbayListings, planImport, type ImportCandidate, type ImportPlan } from "@/lib/import/plan"
+import { findRelists, type RelistQuestion } from "@/lib/import/relist"
 import { EBAY_PHOTO_HOST } from "@/lib/import/ebay"
 import { EbayError } from "@/lib/marketplaces/ebay/client"
 import { getUserToken } from "@/lib/marketplaces/ebay/oauth"
-import { fetchActiveListings } from "@/lib/marketplaces/ebay/trading"
-import { isItemId } from "@/lib/sales/untracked"
+import { spendCall } from "@/lib/marketplaces/ebay/listing-status"
+import { fetchActiveListings, fetchRelistParent } from "@/lib/marketplaces/ebay/trading"
 import { fetchPoshmarkCloset, fetchPoshmarkSoldCloset, POSHMARK_PHOTO_HOST, PoshmarkClosetError, poshmarkUsername } from "@/lib/import/poshmark"
 import { PHOTO_BUCKET } from "@/lib/photos"
 import { HAND_SALE_WINDOW_DAYS, marketplaceSoldItem, planUntrackedSales, type MarketplaceSale, type SalesPlan } from "@/lib/sales/untracked"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { allRows } from "@/lib/supabase/all-rows"
 import { requireMember, requireUser } from "@/lib/supabase/server"
 import { fail } from "./result"
 
@@ -24,6 +26,10 @@ export type ImportPreview = {
   create: number
   link: number
   skip: number
+  /** Relisted on eBay: goes back on the item whose listing ended. */
+  relist: number
+  /** Same title as an ended eBay listing, but eBay can't confirm it's a relist. Counted in `create` until the seller says so. */
+  questions?: RelistQuestion[]
   /** The closet had more listings than one read covers, or a later page couldn't be read. */
   incomplete?: boolean
 }
@@ -60,23 +66,23 @@ const candidateSchema = z
     size: z.string().trim().max(50),
     condition: z.enum(["new_with_tags", "new", "like_new", "good", "fair"]).nullable(),
     photoUrl: z.string().max(1000).nullable(),
+    relistOf: z.uuid().optional(),
   })
   .refine((c) => LISTING_URL[c.marketplace].exec(c.url)?.[1] === c.externalId, "Not a listing link")
   .transform((c) => ({ ...c, photoUrl: c.photoUrl && photoHostAllowed(c.photoUrl) ? c.photoUrl : null }))
 const candidatesSchema = z.array(candidateSchema).max(MAX_IMPORT)
 
-async function plan(supabase: SupabaseClient, candidates: ImportCandidate[]): Promise<ImportPlan> {
+async function loadExisting(supabase: SupabaseClient) {
   const [items, listings] = await Promise.all([
-    supabase.from("items").select("id, title, status").eq("status", "inventory"),
-    supabase.from("marketplace_listings").select("item_id, marketplace, external_url").in("marketplace", ["poshmark", "mercari", "ebay"]),
+    allRows(() => supabase.from("items").select("id, title, status").eq("status", "inventory")),
+    allRows(() => supabase.from("marketplace_listings").select("id, item_id, marketplace, external_url, external_id, status, price_cents, delisted_at").in("marketplace", ["poshmark", "mercari", "ebay"])),
   ])
-  if (items.error) throw items.error
-  if (listings.error) throw listings.error
-  return planImport(candidates, { items: items.data, listings: listings.data })
+  return { items, listings }
 }
+const plan = async (supabase: SupabaseClient, candidates: ImportCandidate[]) => planImport(candidates, await loadExisting(supabase))
 
 const preview = (candidates: ImportCandidate[], p: ImportPlan): ImportPreview => ({
-  candidates, create: p.create.length, link: p.link.length, skip: p.skip.length,
+  candidates, create: p.create.length, link: p.link.length, skip: p.skip.length, relist: p.relist.length,
 })
 
 /** Read a public Poshmark closet and say what importing it would do. Nothing is saved yet. */
@@ -109,7 +115,8 @@ export async function findPoshmarkListings(closet: string): Promise<Result<Impor
 /**
  * Read the seller's live eBay listings through their connected eBay account and say what
  * importing them would do (tracker row 269). Listings FlipLedger made itself are already
- * tracked and skipped. Nothing is saved yet.
+ * tracked and skipped, unless they were relisted on eBay (lib/import/relist.ts). Nothing is
+ * saved yet, and nothing changes on eBay.
  */
 export async function findEbayListings(): Promise<Result<ImportPreview>> {
   try {
@@ -126,11 +133,23 @@ export async function findEbayListings(): Promise<Result<ImportPreview>> {
       }
       throw e
     }
-    // Listed through FlipLedger: their SKU is one of our item ids, so they're already tracked.
-    const candidates: ImportCandidate[] = found.listings
-      .filter((l) => !isItemId(l.sku))
-      .map(({ sku: _sku, ...c }) => (void _sku, c))
-    console.log("[import ebay]", { userId, live: found.listings.length, candidates: candidates.length, complete: found.complete })
+    const existing = await loadExisting(supabase)
+    const admin = createAdminClient()
+    let stopped = false
+    const { candidates, questions } = await findRelists(found.listings, existing, async (id) => {
+      if (stopped) return null
+      try {
+        await spendCall(admin)
+        return await fetchRelistParent(auth.token, id)
+      } catch (e) {
+        // 400 and 404 are about that one listing; anything else (limit, eBay down) stops the asking.
+        if (!(e instanceof EbayError && (e.status === 400 || e.status === 404))) stopped = true
+        console.error("[import ebay] couldn't check a relist; asking the seller instead", { userId, listing: id }, e)
+        return null
+      }
+    })
+    const p = planImport(candidates, existing)
+    console.log("[import ebay]", { userId, live: found.listings.length, candidates: candidates.length, relist: p.relist.length, questions: questions.length, complete: found.complete })
     if (!candidates.length) {
       throw new UserError(
         found.listings.length
@@ -138,7 +157,7 @@ export async function findEbayListings(): Promise<Result<ImportPreview>> {
           : "No live listings on the eBay account connected to FlipLedger.",
       )
     }
-    return { ok: true, data: { ...preview(candidates, await plan(supabase, candidates)), incomplete: !found.complete } }
+    return { ok: true, data: { ...preview(candidates, p), questions, incomplete: !found.complete } }
   } catch (e) {
     return fail(e) as { ok: false; error: string }
   }
@@ -176,14 +195,47 @@ async function copyPhoto(supabase: SupabaseClient, userId: string, url: string |
 /**
  * Import listings: new inventory items (cost unknown until the seller adds it) and
  * listings on items that already match. Re-plans on the server, so listings imported
- * since the preview are skipped rather than doubled.
+ * since the preview are skipped rather than doubled. A relist takes over its item's ended row
+ * (the item keeps its cost, photos and quantity).
  */
-export async function importListings(input: ImportCandidate[]): Promise<Result<{ created: number; linked: number; skipped: number }>> {
+export async function importListings(
+  input: ImportCandidate[],
+): Promise<Result<{ created: number; linked: number; relisted: number; skipped: number }>> {
   try {
     const candidates = candidatesSchema.parse(input)
     const { supabase, userId } = await requireMember()
-    const p = await plan(supabase, candidates)
+    const existing = await loadExisting(supabase)
+    const p = planImport(candidates, existing)
     const now = new Date().toISOString()
+
+    const ended = endedEbayListings(existing)
+    let relisted = 0
+    for (const { candidate: c, itemId } of p.relist) {
+      const old = ended.get(itemId)!
+      const update = supabase
+        .from("marketplace_listings")
+        .update({
+          status: "active",
+          external_id: c.externalId,
+          offer_id: null, // made on ebay.com now, so edits and ending go by item number
+          external_url: c.url,
+          price_cents: c.priceCents,
+          listed_at: now,
+          delisted_at: null,
+          last_error: null,
+          ad_rate: null,
+          sync_status: "synced",
+          sync_error: null,
+          pending_changes: null,
+          checked_at: null,
+        })
+        .eq("id", old.id)
+        .eq("status", "delisted")
+      // Only the row as it was read: one listed again or sold meanwhile is left alone.
+      const { data, error } = await (old.external_id === null ? update.is("external_id", null) : update.eq("external_id", old.external_id)).select("id")
+      if (error) throw error
+      relisted += data.length
+    }
 
     const photos: (string | null)[] = new Array(p.create.length).fill(null)
     const queue = p.create.map((c, i) => [c, i] as const)
@@ -231,7 +283,7 @@ export async function importListings(input: ImportCandidate[]): Promise<Result<{
     console.log("[import done]", JSON.stringify({ userId, site: candidates[0]?.marketplace ?? null, created: p.create.length, linked: p.link.length, skipped: p.skip.length }))
 
     revalidatePath("/", "layout")
-    return { ok: true, data: { created: p.create.length, linked: p.link.length, skipped: p.skip.length } }
+    return { ok: true, data: { created: p.create.length, linked: p.link.length, relisted, skipped: p.skip.length + p.relist.length - relisted } }
   } catch (e) {
     return fail(e) as { ok: false; error: string }
   }
@@ -284,14 +336,13 @@ async function planSales(supabase: SupabaseClient, userId: string, sales: Market
     if (!these.length) continue
     const byLine = new Map(these.map((s) => [saleLineId(s, userId), s.externalId]))
     const [listings, recorded, handSales] = await Promise.all([
-      supabase.from("marketplace_listings").select("marketplace, external_url").eq("marketplace", site),
+      allRows(() => supabase.from("marketplace_listings").select("id, marketplace, external_url").eq("marketplace", site)),
       supabase.from("marketplace_sales").select("external_line_id").eq("marketplace", site).in("external_line_id", [...byLine.keys()]),
       site === "poshmark" ? loadHandSales(supabase, these) : Promise.resolve([]),
     ])
-    if (listings.error) throw listings.error
     if (recorded.error) throw recorded.error
     const done = (recorded.data ?? []).map((r) => byLine.get(r.external_line_id) ?? r.external_line_id)
-    const p = planUntrackedSales(these, { listings: listings.data, recorded: done, handSales })
+    const p = planUntrackedSales(these, { listings, recorded: done, handSales })
     plans.skip.push(...p.skip)
     plans.create.push(...p.create)
     plans.likelyLogged.push(...p.likelyLogged)
@@ -304,20 +355,15 @@ async function loadHandSales(supabase: SupabaseClient, sales: MarketplaceSale[])
   const times = sales.map((s) => (s.soldAt ? Date.parse(s.soldAt) : NaN)).filter(Number.isFinite)
   if (!times.length) return []
   const pad = HAND_SALE_WINDOW_DAYS * 86_400_000
-  const [{ data: linked, error: linkedErr }, { data: sold, error: soldErr }] = await Promise.all([
-    supabase.from("marketplace_sales").select("item_id").not("item_id", "is", null).limit(20000),
+  const sold = await allRows(() =>
     supabase
       .from("items")
-      .select("id, sale_price_cents, sold_at")
+      .select("id, sale_price_cents, sold_at, sales:marketplace_sales(item_id)")
       .eq("status", "sold")
       .gte("sold_at", new Date(Math.min(...times) - pad).toISOString())
-      .lte("sold_at", new Date(Math.max(...times) + pad).toISOString())
-      .limit(20000),
-  ])
-  if (linkedErr) throw linkedErr
-  if (soldErr) throw soldErr
-  const fromSync = new Set((linked ?? []).map((r) => r.item_id as string))
-  return (sold ?? []).filter((r) => !fromSync.has(r.id as string))
+      .lte("sold_at", new Date(Math.max(...times) + pad).toISOString()),
+  )
+  return sold.filter((r) => !r.sales.length)
 }
 
 /** How far back "Find Poshmark sales" reads by default. */

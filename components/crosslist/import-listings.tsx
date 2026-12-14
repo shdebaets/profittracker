@@ -5,6 +5,8 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { findEbayListings, findPoshmarkListings, importListings, previewImport, type ImportPreview } from "@/app/(app)/actions/import"
 import { TextInput } from "@/components/fields"
+import { formatDate } from "@/lib/dates"
+import { formatCents } from "@/lib/money"
 import { extensionCanImport, importWithExtension, useExtension } from "@/lib/extension"
 import type { ImportCandidate } from "@/lib/import/plan"
 import { GENERIC_ERROR } from "@/lib/errors"
@@ -25,6 +27,8 @@ export function ImportListings({ ebay = null }: { ebay?: "connected" | "reconnec
   const [closet, setCloset] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
   const [preview, setPreview] = useState<(ImportPreview & { source: Source }) | null>(null)
+  // Listings the seller says are relists (listing number → item), for the ones eBay can't confirm.
+  const [relists, setRelists] = useState<Record<string, string>>({})
 
   async function findPoshmark() {
     setBusy("Reading your closet…")
@@ -38,7 +42,10 @@ export function ImportListings({ ebay = null }: { ebay?: "connected" | "reconnec
     setBusy("Reading your eBay listings…")
     const res = await findEbayListings()
     setBusy(null)
-    if (res.ok) setPreview({ ...res.data, source: "ebay" })
+    if (res.ok) {
+      setRelists({})
+      setPreview({ ...res.data, source: "ebay" })
+    }
     else toast.error(res.error)
   }
 
@@ -50,7 +57,7 @@ export function ImportListings({ ebay = null }: { ebay?: "connected" | "reconnec
       setBusy(null)
       return void toast.error("No live Mercari listings found. Make sure you're logged in to Mercari in this Chrome window.")
     }
-    const total = { candidates: found.candidates, create: 0, link: 0, skip: 0 }
+    const total = { candidates: found.candidates, create: 0, link: 0, skip: 0, relist: 0 }
     for (const part of batches(found.candidates)) {
       const res = await previewImport(part)
       if (!res.ok) {
@@ -67,27 +74,33 @@ export function ImportListings({ ebay = null }: { ebay?: "connected" | "reconnec
 
   async function runImport() {
     if (!preview) return
-    const parts = batches(preview.candidates)
+    const parts = batches(preview.candidates.map((c) => (relists[c.externalId] ? { ...c, relistOf: relists[c.externalId] } : c)))
     let created = 0
     let linked = 0
+    let relisted = 0
     for (const [i, part] of parts.entries()) {
       setBusy(`Importing… ${Math.min((i + 1) * BATCH, preview.candidates.length)} of ${preview.candidates.length}`)
       const res = await importListings(part)
       if (!res.ok) {
         setBusy(null)
-        return void toast.error(`${res.error ?? GENERIC_ERROR} ${created + linked ? `(${created + linked} imported before that)` : ""}`.trim())
+        return void toast.error(`${res.error ?? GENERIC_ERROR} ${created + linked + relisted ? `(${created + linked + relisted} imported before that)` : ""}`.trim())
       }
       created += res.data.created
       linked += res.data.linked
+      relisted += res.data.relisted
     }
     setBusy(null)
     setPreview(null)
     toast.success(
       `Imported ${created} new item${created === 1 ? "" : "s"}${linked ? ` and linked ${linked} to items you had` : ""}.` +
+        (relisted ? ` ${relisted} relisted: live again on the item${relisted === 1 ? "" : "s"} you already had.` : "") +
         (created ? " Add what you paid under Inventory › Needs Cost." : ""),
     )
   }
 
+  const answered = Object.keys(relists).length
+  const newItems = preview ? preview.create - answered : 0
+  const relistCount = preview ? preview.relist + answered : 0
   const canMercari = ext.supports("mercari") && extensionCanImport()
   const btn = "flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold disabled:opacity-60"
 
@@ -106,10 +119,41 @@ export function ImportListings({ ebay = null }: { ebay?: "connected" | "reconnec
             Found <b>{preview.candidates.length}</b> live {NAMES[preview.source]} listing{preview.candidates.length === 1 ? "" : "s"}:
           </p>
           <ul className="list-disc pl-5 text-sm">
-            <li>{preview.create} new inventory item{preview.create === 1 ? "" : "s"}</li>
+            <li>{newItems} new inventory item{newItems === 1 ? "" : "s"}</li>
+            {relistCount > 0 && <li>{relistCount} relisted, back on the item{relistCount === 1 ? "" : "s"} you already have</li>}
             {preview.link > 0 && <li>{preview.link} added to items you already have</li>}
             {preview.skip > 0 && <li>{preview.skip} already in FlipLedger (skipped)</li>}
           </ul>
+          {!!preview.questions?.length && (
+            <fieldset disabled={!!busy} className="flex flex-col gap-2">
+              <legend className="text-sm font-semibold">Same item, relisted?</legend>
+              <p className="text-xs text-muted-foreground">
+                {preview.questions.length === 1 ? "This has" : "These have"} the same title as an item whose eBay listing ended, but eBay doesn&apos;t say if it&apos;s a relist. Tick it if it&apos;s the same item. Leave it unticked if it&apos;s another one, and it comes in as a new item.
+              </p>
+              <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+                {preview.questions.map((q) => (
+                  <label key={q.externalId} className="flex cursor-pointer items-start gap-3 rounded-xl border bg-card p-3 text-sm">
+                    <input
+                      type="checkbox" className="mt-0.5 size-5 shrink-0" checked={!!relists[q.externalId]}
+                      onChange={(e) => {
+                        const next = { ...relists, [q.externalId]: q.itemId }
+                        if (!e.target.checked) delete next[q.externalId]
+                        setRelists(next)
+                      }}
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-medium break-words">{q.title}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        Live now{q.priceCents != null && ` at ${formatCents(q.priceCents)}`}. Old listing
+                        {q.oldPriceCents != null && ` was ${formatCents(q.oldPriceCents)}`}
+                        {q.endedAt ? `, ended ${formatDate(q.endedAt)}` : " ended"}.
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {preview.incomplete && (
             <p className="text-xs text-muted-foreground">
               {preview.source === "ebay"
@@ -118,7 +162,7 @@ export function ImportListings({ ebay = null }: { ebay?: "connected" | "reconnec
             </p>
           )}
           <div className="flex gap-2">
-            <button disabled={!!busy || preview.create + preview.link === 0} onClick={runImport} className={`${btn} flex-1 bg-brand text-ink`}>
+            <button disabled={!!busy || preview.create + preview.link + preview.relist === 0} onClick={runImport} className={`${btn} flex-1 bg-brand text-ink`}>
               {busy && <Loader2 className="size-4 animate-spin" />} {busy ?? "Import"}
             </button>
             <button disabled={!!busy} onClick={() => setPreview(null)} className={`${btn} border bg-card`}>Cancel</button>

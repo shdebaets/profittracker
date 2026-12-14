@@ -104,8 +104,8 @@ describe("import plan", () => {
           { id: "3", title: "Vintage tee", status: "sold" },
         ],
         listings: [
-          { item_id: "2", marketplace: "poshmark", external_url: `https://poshmark.com/listing/x-${A}` },
-          { item_id: "1", marketplace: "mercari", external_url: null },
+          { item_id: "2", marketplace: "poshmark", external_url: `https://poshmark.com/listing/x-${A}`, status: "active" },
+          { item_id: "1", marketplace: "mercari", external_url: null, status: "active" },
         ],
       },
     )
