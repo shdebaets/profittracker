@@ -74,5 +74,5 @@ eBay is listed and delisted automatically. Mercari, Facebook Marketplace, Depop,
    - then switch to `EBAY_ENV=production` with the production keyset
 
 **Sale sync:**
-- eBay sales are pulled when the app opens (at most every 5 minutes), from *Sync sales now* in Settings, and by a daily Vercel Cron (`vercel.json`).
-- On Vercel Pro, change the schedule to `*/10 * * * *` for near-real-time delisting.
+- eBay sales are pulled when the app opens (at most every 5 minutes), from *Sync sales now* in Settings, and by Vercel Cron (`vercel.json`): every 15 minutes for new eBay sales, and once a day for everything else.
+- The 15-minute schedule needs Vercel Pro; on Hobby, remove `/api/cron/sales-watch` or the deploy fails.

@@ -7,6 +7,10 @@
       "schedule": "0 12 * * *"
     },
     {
+      "path": "/api/cron/sales-watch",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/cron/sync-sales",
       "schedule": "0 13 * * *"
     },
