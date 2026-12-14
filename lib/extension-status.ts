@@ -14,6 +14,9 @@ export function browserSupport(ua: string, maxTouchPoints = 0): BrowserSupport {
   return Number(chrome[1]) < MIN_CHROME ? "old-chrome" : "ok"
 }
 
+/** This device is a phone or tablet. Browser only. */
+export const isPhone = () => browserSupport(navigator.userAgent, navigator.maxTouchPoints) === "phone"
+
 /** The extension has run on profit.emoneydeals.com since 0.6.2. Older ones only run on the old address. */
 export function runsOnThisSite(version: string) {
   const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number)
