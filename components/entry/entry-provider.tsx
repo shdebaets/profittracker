@@ -7,12 +7,12 @@ import { loadItem } from "@/app/(app)/actions/items"
 import { BottomSheet } from "@/components/bottom-sheet"
 import { CrosslistPanel } from "@/components/crosslist/crosslist-panel"
 import { CrosslistUpsell } from "@/components/crosslist/crosslist-upsell"
+import { isPhone } from "@/lib/extension-status"
 import type { Item } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { EntryForm, type EntryMode, type Prefill } from "./entry-form"
 import { HaulForm } from "./haul-form"
 import { ItemDetail } from "./item-detail"
-import { isPhone } from "@/lib/extension-status"
 import { clearSheetStore, readSheetStore, writeSheetStore } from "./sheet-storage"
 
 type SheetState =
