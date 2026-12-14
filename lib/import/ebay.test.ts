@@ -109,7 +109,7 @@ describe("planning an eBay import", () => {
   it("skips listings already tracked, links same-title items, creates the rest", () => {
     const p = planImport([c("306000000001", "Tracked"), c("306000000002", "Levi's 501"), c("306000000003", "New one")], {
       items: [{ id: "i-levis", title: "levis 501", status: "inventory" }],
-      listings: [{ item_id: "i-tracked", marketplace: "ebay", external_url: "https://www.ebay.com/itm/306000000001" }],
+      listings: [{ item_id: "i-tracked", marketplace: "ebay", external_url: "https://www.ebay.com/itm/306000000001", status: "active" }],
     })
     expect(p.skip.map((x) => x.externalId)).toEqual(["306000000001"])
     expect(p.link).toEqual([{ candidate: expect.objectContaining({ externalId: "306000000002" }), itemId: "i-levis" }])
@@ -119,7 +119,7 @@ describe("planning an eBay import", () => {
   it("doesn't link to an item that already has an eBay listing", () => {
     const p = planImport([c("306000000004", "Hat")], {
       items: [{ id: "i-hat", title: "Hat", status: "inventory" }],
-      listings: [{ item_id: "i-hat", marketplace: "ebay", external_url: "https://www.ebay.com/itm/306999999999" }],
+      listings: [{ item_id: "i-hat", marketplace: "ebay", external_url: "https://www.ebay.com/itm/306999999999", status: "active" }],
     })
     expect(p.create).toHaveLength(1)
     expect(p.link).toHaveLength(0)
