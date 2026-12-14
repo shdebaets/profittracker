@@ -14,7 +14,7 @@ export default function PrivacyPage() {
       </Link>
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Privacy policy</h1>
-        <p className="text-muted-foreground">Last updated November 3, 2026</p>
+        <p className="text-muted-foreground">Last updated December 12, 2026</p>
       </div>
 
       <Section title="What FlipLedger stores">
@@ -47,20 +47,34 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
-      <Section title="Deleting your data">
+      {/* Google Play links to #delete-account as the app's account deletion page. */}
+      <Section id="delete-account" title="Deleting your account and data">
+        <p>To delete your whole account, in the FlipLedger app or at profit.emoneydeals.com:</p>
+        <ol className="list-decimal pl-5">
+          <li>Sign in and open <Link href="/settings/delete-account" className="font-semibold underline">Settings → Delete account</Link>.</li>
+          <li>Type DELETE and tap “Delete my account”.</li>
+        </ol>
         <p>
-          You can delete items, photos and expenses in the app at any time, and disconnect eBay in Settings, which deletes its tokens.
-          Removing the extension deletes everything it saved in your browser. To delete your whole account, contact us and we&apos;ll remove
-          it and all its data.
+          That permanently deletes your login, items, photos, sales, expenses, settings and eBay connection right away. Copies in our
+          hosting providers&apos; backups and logs are removed on their normal schedule. It doesn&apos;t cancel a Whop membership or end
+          listings you have on other sites.
+        </p>
+        <p>
+          If you can&apos;t sign in, email <a href="mailto:support@emoneydeals.com" className="font-semibold underline">support@emoneydeals.com</a> from
+          the address on your account and we&apos;ll delete it for you.
+        </p>
+        <p>
+          You can also delete single items, photos and expenses at any time, and disconnect eBay in Settings, which deletes its tokens.
+          Removing the Chrome extension deletes everything it saved in your browser.
         </p>
       </Section>
     </main>
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section id={id} className="flex flex-col gap-2">
       <h2 className="text-base font-semibold">{title}</h2>
       {children}
     </section>

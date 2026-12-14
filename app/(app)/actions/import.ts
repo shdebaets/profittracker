@@ -14,6 +14,7 @@ import { fetchPoshmarkCloset, fetchPoshmarkSoldCloset, POSHMARK_PHOTO_HOST, Posh
 import { PHOTO_BUCKET } from "@/lib/photos"
 import { HAND_SALE_WINDOW_DAYS, marketplaceSoldItem, planUntrackedSales, type MarketplaceSale, type SalesPlan } from "@/lib/sales/untracked"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { allRows } from "@/lib/supabase/all-rows"
 import { requireMember, requireUser } from "@/lib/supabase/server"
 import { fail } from "./result"
 
@@ -73,12 +74,10 @@ const candidatesSchema = z.array(candidateSchema).max(MAX_IMPORT)
 
 async function loadExisting(supabase: SupabaseClient) {
   const [items, listings] = await Promise.all([
-    supabase.from("items").select("id, title, status").eq("status", "inventory"),
-    supabase.from("marketplace_listings").select("id, item_id, marketplace, external_url, external_id, status, price_cents, delisted_at").in("marketplace", ["poshmark", "mercari", "ebay"]),
+    allRows(() => supabase.from("items").select("id, title, status").eq("status", "inventory")),
+    allRows(() => supabase.from("marketplace_listings").select("id, item_id, marketplace, external_url, external_id, status, price_cents, delisted_at").in("marketplace", ["poshmark", "mercari", "ebay"])),
   ])
-  if (items.error) throw items.error
-  if (listings.error) throw listings.error
-  return { items: items.data, listings: listings.data }
+  return { items, listings }
 }
 const plan = async (supabase: SupabaseClient, candidates: ImportCandidate[]) => planImport(candidates, await loadExisting(supabase))
 
@@ -335,14 +334,13 @@ async function planSales(supabase: SupabaseClient, userId: string, sales: Market
     if (!these.length) continue
     const byLine = new Map(these.map((s) => [saleLineId(s, userId), s.externalId]))
     const [listings, recorded, handSales] = await Promise.all([
-      supabase.from("marketplace_listings").select("marketplace, external_url").eq("marketplace", site),
+      allRows(() => supabase.from("marketplace_listings").select("id, marketplace, external_url").eq("marketplace", site)),
       supabase.from("marketplace_sales").select("external_line_id").eq("marketplace", site).in("external_line_id", [...byLine.keys()]),
       site === "poshmark" ? loadHandSales(supabase, these) : Promise.resolve([]),
     ])
-    if (listings.error) throw listings.error
     if (recorded.error) throw recorded.error
     const done = (recorded.data ?? []).map((r) => byLine.get(r.external_line_id) ?? r.external_line_id)
-    const p = planUntrackedSales(these, { listings: listings.data, recorded: done, handSales })
+    const p = planUntrackedSales(these, { listings, recorded: done, handSales })
     plans.skip.push(...p.skip)
     plans.create.push(...p.create)
     plans.likelyLogged.push(...p.likelyLogged)
@@ -355,20 +353,15 @@ async function loadHandSales(supabase: SupabaseClient, sales: MarketplaceSale[])
   const times = sales.map((s) => (s.soldAt ? Date.parse(s.soldAt) : NaN)).filter(Number.isFinite)
   if (!times.length) return []
   const pad = HAND_SALE_WINDOW_DAYS * 86_400_000
-  const [{ data: linked, error: linkedErr }, { data: sold, error: soldErr }] = await Promise.all([
-    supabase.from("marketplace_sales").select("item_id").not("item_id", "is", null).limit(20000),
+  const sold = await allRows(() =>
     supabase
       .from("items")
-      .select("id, sale_price_cents, sold_at")
+      .select("id, sale_price_cents, sold_at, sales:marketplace_sales(item_id)")
       .eq("status", "sold")
       .gte("sold_at", new Date(Math.min(...times) - pad).toISOString())
-      .lte("sold_at", new Date(Math.max(...times) + pad).toISOString())
-      .limit(20000),
-  ])
-  if (linkedErr) throw linkedErr
-  if (soldErr) throw soldErr
-  const fromSync = new Set((linked ?? []).map((r) => r.item_id as string))
-  return (sold ?? []).filter((r) => !fromSync.has(r.id as string))
+      .lte("sold_at", new Date(Math.max(...times) + pad).toISOString()),
+  )
+  return sold.filter((r) => !r.sales.length)
 }
 
 /** How far back "Find Poshmark sales" reads by default. */

@@ -18,6 +18,10 @@ const client = {
       eq: (c: string, v: unknown) => (tests.push((r) => r[c] === v), q),
       is: (c: string, v: unknown) => (tests.push((r) => r[c] === v), q),
       in: (c: string, v: unknown[]) => (tests.push((r) => v.includes(r[c])), q),
+      // allRows reads in id order, page by page.
+      gt: (c: string, v: string) => (tests.push((r) => String(r[c]) > v), q),
+      order: () => q,
+      limit: () => q,
       then: (ok: (v: unknown) => unknown) => {
         if (patch) hooks.beforeUpdate()
         const hit = tables[name].filter((r) => tests.every((t) => t(r)))
