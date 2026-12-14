@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { DEFAULT_SETTINGS } from "@/lib/data-defaults"
 import { quietWeek, recapWeekKey, weekNumbers, weeksEnding } from "@/lib/recap"
 import { returnsDue } from "@/lib/returns/reminders"
+import { allRows } from "@/lib/supabase/all-rows"
 import { daysBetween, estimatedTax, nextQuarter, periodReport, taxReminderWindow } from "@/lib/tax"
 import type { Expense, Item, Settings, Subscription } from "@/lib/types"
 import { APP_URL, sendEmail, unsubscribeUrl } from "./send"
@@ -16,16 +17,16 @@ type UserData = { items: Item[]; expenses: Expense[]; subs: Subscription[]; sett
 
 export async function loadUserData(admin: SupabaseClient, userId: string): Promise<UserData> {
   const [items, expenses, subs, settings] = await Promise.all([
-    admin.from("items").select("*, listings:marketplace_listings(*)").eq("user_id", userId),
-    admin.from("expenses").select("*").eq("user_id", userId),
+    allRows<Item>(() => admin.from("items").select("*, listings:marketplace_listings(*)").eq("user_id", userId)),
+    allRows<Expense>(() => admin.from("expenses").select("*").eq("user_id", userId)),
     admin.from("subscriptions").select("*").eq("user_id", userId),
     admin.from("settings").select("*").eq("user_id", userId).maybeSingle(),
   ])
-  for (const r of [items, expenses, subs, settings]) if (r.error) throw r.error
+  for (const r of [subs, settings]) if (r.error) throw r.error
   const s = settings.data as UserData["settings"] | null
   return {
-    items: (items.data ?? []) as Item[],
-    expenses: (expenses.data ?? []) as Expense[],
+    items,
+    expenses,
     subs: (subs.data ?? []) as Subscription[],
     settings: s
       ? { ...s, tax_bracket: Number(s.tax_bracket), tax_income_cents: s.tax_income_cents == null ? null : Number(s.tax_income_cents) }

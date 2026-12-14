@@ -5,6 +5,7 @@ import { z } from "zod"
 import { UserError } from "@/lib/errors"
 import { sheetCsvUrl } from "@/lib/backlog/parse"
 import { EXPENSE_CATEGORIES } from "@/lib/types"
+import { allRows } from "@/lib/supabase/all-rows"
 import { requireMember } from "@/lib/supabase/server"
 import { fail } from "./result"
 
@@ -163,9 +164,8 @@ export async function undoBacklogImport(batch: string): Promise<Result<{ removed
     const id = batchId.parse(batch)
     const { supabase } = await requireMember()
 
-    const { data: items, error } = await supabase.from("items").select("id, created_at, updated_at").eq("import_batch", id)
-    if (error) throw error
-    const untouched = (items ?? []).filter((i) => Date.parse(i.updated_at) - Date.parse(i.created_at) < 2000).map((i) => i.id)
+    const items = await allRows(() => supabase.from("items").select("id, created_at, updated_at").eq("import_batch", id))
+    const untouched = items.filter((i) => Date.parse(i.updated_at) - Date.parse(i.created_at) < 2000).map((i) => i.id)
     const listed = new Set<string>()
     for (const part of chunks(untouched, MAX_BATCH)) {
       const { data, error: lErr } = await supabase.from("marketplace_listings").select("item_id").in("item_id", part)
@@ -182,7 +182,7 @@ export async function undoBacklogImport(batch: string): Promise<Result<{ removed
     if (eErr) throw eErr
 
     revalidatePath("/", "layout")
-    return { ok: true, data: { removed: remove.length + (count ?? 0), kept: (items?.length ?? 0) - remove.length } }
+    return { ok: true, data: { removed: remove.length + (count ?? 0), kept: items.length - remove.length } }
   } catch (e) {
     return fail(e) as { ok: false; error: string }
   }

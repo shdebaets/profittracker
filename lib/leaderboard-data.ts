@@ -1,5 +1,6 @@
 import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { allRows } from "@/lib/supabase/all-rows"
 import { badgeLabel, monthRange, monthTotals, type Badge, type Month, type MonthTotals } from "./leaderboard"
 
 export type BoardRow = { userId: string; name: string; totals: MonthTotals }
@@ -8,22 +9,22 @@ export type BoardRow = { userId: string; name: string; totals: MonthTotals }
 export async function sellerMonth(supabase: SupabaseClient, userId: string, m: Month): Promise<MonthTotals> {
   const { from, to } = monthRange(m)
   const [items, trips] = await Promise.all([
-    supabase
+    allRows(() => supabase
       .from("items")
-      .select("status, sold_at, quantity, sale_price_cents, buyer_shipping_cents, label_cost_cents, fee_pct, fee_fixed_cents, cost_cents")
+      .select("id, status, sold_at, quantity, sale_price_cents, buyer_shipping_cents, label_cost_cents, fee_pct, fee_fixed_cents, cost_cents")
       .eq("user_id", userId)
       .eq("status", "sold")
       .gte("sold_at", from.toISOString())
-      .lt("sold_at", to.toISOString()),
-    supabase
+      .lt("sold_at", to.toISOString())),
+    allRows(() => supabase
       .from("expenses")
-      .select("kind, spent_at, miles")
+      .select("id, kind, spent_at, miles")
       .eq("user_id", userId)
       .eq("kind", "mileage")
       .gte("spent_at", from.toISOString())
-      .lt("spent_at", to.toISOString()),
+      .lt("spent_at", to.toISOString())),
   ])
-  return monthTotals(items.data ?? [], trips.data ?? [], m)
+  return monthTotals(items, trips, m)
 }
 
 /** Every opted-in seller's month. Admin client: only names and totals leave this function. */

@@ -20,7 +20,8 @@ export async function signPaths(supabase: SupabaseClient, paths: string[], expir
   const unique = [...new Set(paths)]
   const out = new Map<string, string>()
   if (!unique.length) return out
-  const { data } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(unique, expiresIn)
-  for (const d of data ?? []) if (d.path && d.signedUrl) out.set(d.path, d.signedUrl)
+  const batches = Array.from({ length: Math.ceil(unique.length / 1000) }, (_, i) => unique.slice(i * 1000, (i + 1) * 1000))
+  const signed = await Promise.all(batches.map((b) => supabase.storage.from(PHOTO_BUCKET).createSignedUrls(b, expiresIn)))
+  for (const d of signed.flatMap((r) => r.data ?? [])) if (d.path && d.signedUrl) out.set(d.path, d.signedUrl)
   return out
 }

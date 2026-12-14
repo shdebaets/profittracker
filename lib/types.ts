@@ -31,7 +31,7 @@ export type Item = {
   returnable: boolean
   return_deadline: string | null
   photo_paths: string[]
-  /** Signed URLs matching photo_paths (filled in by getItems). */
+  /** Signed URLs matching photo_paths. Lists only sign the first; open sheets get them all (useAllPhotos). */
   photo_urls: string[]
   description: string | null
   condition: ItemCondition | null

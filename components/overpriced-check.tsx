@@ -17,12 +17,16 @@ export function OverpricedCheck({ items: stock }: { items: Item[] }) {
   // Results the seller unticked, so the panel leaves them alone.
   const [left, setLeft] = useState<Set<string>>(new Set())
 
+  // How far the check got, when there was too much for one go.
+  const [progress, setProgress] = useState<{ looked: number; total: number; next: string | null }>({ looked: 0, total: 0, next: null })
+
   const check = () =>
     start(async () => {
-      const res = await findOverpriced()
+      const res = await findOverpriced(progress.next)
       if (!res.ok) return void toast.error(res.error)
-      setItems(res.items)
-      if (!res.checked) toast.message("No sold prices on file for your items yet. FlipLedger looks up your listed items overnight, or comp one now on the Comp tab.")
+      setItems((cur) => [...(cur ?? []), ...res.items].sort((a, b) => b.overBy - a.overBy))
+      setProgress({ looked: progress.looked + res.looked, total: progress.looked + res.total, next: res.next })
+      if (!res.checked && !res.next) toast.message("No sold prices on file for your items yet. FlipLedger looks up your listed items overnight, or comp one now on the Comp tab.")
     })
 
   if (!items) {
@@ -32,7 +36,15 @@ export function OverpricedCheck({ items: stock }: { items: Item[] }) {
       </button>
     )
   }
-  if (!items.length) return <p className="rounded-2xl bg-profit-soft px-4 py-3 text-sm">Nothing priced 25%+ above recent sold prices.</p>
+  const rest = progress.next && (
+    <div className="flex items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3 text-sm">
+      <span>Checked {progress.looked.toLocaleString("en-US")} of {progress.total.toLocaleString("en-US")} priced items.</span>
+      <button onClick={check} disabled={pending} className="flex shrink-0 items-center gap-1.5 font-semibold text-brand disabled:opacity-60">
+        {pending && <Loader2 className="size-4 animate-spin" />} Check the rest
+      </button>
+    </div>
+  )
+  if (!items.length) return rest || <p className="rounded-2xl bg-profit-soft px-4 py-3 text-sm">Nothing priced 25%+ above recent sold prices.</p>
 
   const chosen = items.filter((o) => !left.has(o.itemId))
   return (
@@ -59,6 +71,7 @@ export function OverpricedCheck({ items: stock }: { items: Item[] }) {
           </span>
         </label>
       ))}
+      {rest}
       {chosen.length > 0 && (
         <RepricePanel
           label={`Reprice ${chosen.length === items.length ? "them" : `${chosen.length} of them`} to what they sell for?`}

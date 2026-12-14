@@ -73,7 +73,7 @@ export function ItemDetail({
               key={item.photo_paths[i]} href={url} target="_blank" rel="noopener noreferrer"
               className={cn(
                 "aspect-square shrink-0 snap-center overflow-hidden rounded-2xl border bg-muted",
-                item.photo_urls.length === 1 ? "w-full" : "w-[85%]",
+                item.photo_paths.length === 1 ? "w-full" : "w-[85%]",
               )}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

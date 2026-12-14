@@ -5,6 +5,7 @@
 // sellers scanning in the app always have budget left.
 import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { allRows } from "@/lib/supabase/all-rows"
 import { searchPhrase } from "@/lib/comps/lookup"
 import { refreshSoldFromApi, soldKey } from "@/lib/comps/sold-api"
 import { queryKey } from "@/lib/comps/stats"
@@ -45,15 +46,15 @@ export async function prefetchListedComps(admin: SupabaseClient, now = new Date(
   const budget = Math.floor((Number(process.env.SOLD_DATA_DAILY_LIMIT) || 300) * PREFETCH_SHARE)
 
   // Unsold items with at least one live listing, across all sellers (titles only).
-  const { data, error } = await admin
-    .from("items")
-    .select("title, marketplace_listings!inner(status)")
-    .eq("status", "inventory")
-    .eq("marketplace_listings.status", "active")
-    .not("title", "is", null)
-    .limit(5000)
-  if (error) throw error
-  const titles = (data ?? []).map((r) => r.title as string)
+  const listed = await allRows(() =>
+    admin
+      .from("items")
+      .select("id, title, marketplace_listings!inner(status)")
+      .eq("status", "inventory")
+      .eq("marketplace_listings.status", "active")
+      .not("title", "is", null),
+  )
+  const titles = listed.map((r) => r.title as string)
 
   const keys = [...new Set(titles.map((t) => soldKey(searchPhrase(t))))]
   const lastRead = new Map<string, string>()

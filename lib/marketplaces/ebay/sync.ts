@@ -8,6 +8,7 @@ import { adFeeCents, ordersToSales, type EbaySaleLine } from "./mapping"
 import { getUserToken } from "./oauth"
 import { ebaySoldItem, isItemId } from "@/lib/sales/untracked"
 import { UserError } from "@/lib/errors"
+import { allRows } from "@/lib/supabase/all-rows"
 import { DUPLICATE_WINDOW_DAYS, historySince, planEbayHistory, type HistoryPlan } from "./history"
 
 const OVERLAP_MS = 15 * 60_000
@@ -218,20 +219,15 @@ export async function planEbayHistoryFor(admin: SupabaseClient, userId: string):
   }
 
   // Sold items the seller logged by hand: not linked from any marketplace_sales row.
-  const [{ data: synced, error: syncedErr }, { data: sold, error: soldErr }] = await Promise.all([
-    admin.from("marketplace_sales").select("item_id").eq("user_id", userId).not("item_id", "is", null).limit(20000),
+  const sold = await allRows(() =>
     admin
       .from("items")
-      .select("id, sale_price_cents, sold_at")
+      .select("id, sale_price_cents, sold_at, sales:marketplace_sales(item_id)")
       .eq("user_id", userId)
       .eq("status", "sold")
-      .gte("sold_at", new Date(since.getTime() - DUPLICATE_WINDOW_DAYS * 86_400_000).toISOString())
-      .limit(20000),
-  ])
-  if (syncedErr) throw syncedErr
-  if (soldErr) throw soldErr
-  const fromSync = new Set((synced ?? []).map((r) => r.item_id as string))
-  const handSales = (sold ?? []).filter((r) => !fromSync.has(r.id as string)) as { sale_price_cents: number | null; sold_at: string | null }[]
+      .gte("sold_at", new Date(since.getTime() - DUPLICATE_WINDOW_DAYS * 86_400_000).toISOString()),
+  )
+  const handSales = sold.filter((r) => !r.sales.length)
 
   return { since, plan: planEbayHistory(lines, { recorded, handSales }), found: new Set(ids).size }
 }

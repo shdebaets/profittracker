@@ -14,6 +14,7 @@ export function cappedSupabase(tables: Record<string, Row[]>, maxRows = 1000) {
     let limit = Infinity
     let single = false
     let remove = false
+    let counted = false
     const at = (r: Row, path: string) => path.split(".").reduce<unknown>((v, k) => (v as Row | undefined)?.[k], r)
     const keep = (t: (r: Row) => boolean) => (tests.push(t), q)
     const run = (): Result => {
@@ -30,10 +31,12 @@ export function cappedSupabase(tables: Record<string, Row[]>, maxRows = 1000) {
         return 0
       })
       const data = hit.slice(first, first + Math.min(limit, maxRows))
-      return { data: single ? (data[0] ?? null) : data, error: null }
+      return { data: single ? (data[0] ?? null) : data, error: null, ...(counted && { count: hit.length }) }
     }
     const q = {
-      select: () => q,
+      select: (_columns?: string, o?: { count?: string }) => ((counted = !!o?.count), q),
+      update: () => q,
+      like: (c: string, v: string) => keep((r) => String(at(r, c)).startsWith(v.replace(/%$/, ""))),
       delete: () => ((remove = true), q),
       eq: (c: string, v: unknown) => keep((r) => at(r, c) === v),
       neq: (c: string, v: unknown) => keep((r) => at(r, c) !== v),

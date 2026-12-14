@@ -5,11 +5,29 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 import { applyExtensionSaleChecks, extensionDelistQueue, extensionWatchList, syncSales } from "@/app/(app)/actions/crosslist"
 import { autoDelistEnabled, checkSalesWithExtension, delistWithExtension, extensionCanAutoDelist } from "@/lib/extension"
+import { nextSaleChecks } from "@/lib/crosslist/sale-check-batch"
 import { endedListingsMessage } from "@/lib/marketplaces/ebay/history"
 import { marketplace } from "@/lib/marketplaces/registry"
 
 const STALE_MS = 5 * 60_000
 let lastExtensionCheck = 0
+
+// Where this browser's extension got to in the list of listings to check.
+const CURSOR_KEY = "flipledger-sale-check-after"
+const readCursor = () => {
+  try {
+    return localStorage.getItem(CURSOR_KEY)
+  } catch {
+    return null
+  }
+}
+const saveCursor = (id: string) => {
+  try {
+    localStorage.setItem(CURSOR_KEY, id)
+  } catch {
+    // Storage is off: the next run starts from the top again.
+  }
+}
 
 /**
  * Have the Chrome extension check Mercari listing pages for sales (servers can't read them),
@@ -20,8 +38,10 @@ export async function checkExtensionSales(): Promise<number> {
   lastExtensionCheck = Date.now()
   const watch = await extensionWatchList()
   if (!watch.ok || !watch.data.length) return 0
-  const checks = await checkSalesWithExtension(watch.data)
+  const batch = nextSaleChecks(watch.data, readCursor())
+  const checks = await checkSalesWithExtension(batch)
   if (!checks?.length) return 0
+  saveCursor(batch.at(-1)!.listingId)
   const res = await applyExtensionSaleChecks(checks)
   if (!res.ok) {
     toast.error(res.error)

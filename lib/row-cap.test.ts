@@ -103,7 +103,7 @@ describe.each([900, 2500])("reads that need every row, for a seller with %i", (N
   // One eBay order from last week at $50. Hand-logged and synced sales below share its date, not always its price.
   const soldAt = ago(7)
   const order = { orderId: "o1", creationDate: soldAt, orderPaymentStatus: "PAID", lineItems: [{ lineItemId: "l1", title: "T", quantity: 1, lineItemCost: { value: "50.00", currency: "USD" } }] }
-  const sold = (i: number) => item(i, { status: "sold", sold_at: soldAt, sale_price_cents: i === N - 1 ? 5000 : 100 })
+  const sold = (i: number) => item(i, { status: "sold", sold_at: soldAt, sale_price_cents: i === N - 1 ? 5000 : 100, sales: [] })
 
   it("planEbayHistoryFor: a sale the seller already logged by hand isn't added again", async () => {
     h.orders = [order]
@@ -115,7 +115,7 @@ describe.each([900, 2500])("reads that need every row, for a seller with %i", (N
   it("planEbayHistoryFor: a synced sale isn't taken for a hand-logged one, which would drop a real sale", async () => {
     h.orders = [order]
     const admin = use({
-      items: [item(N - 1, { status: "sold", sold_at: soldAt, sale_price_cents: 5000 })],
+      items: [item(N - 1, { status: "sold", sold_at: soldAt, sale_price_cents: 5000, sales: [{ item_id: id(N - 1) }] })],
       marketplace_sales: seq.map((i) => ({ marketplace: "ebay", external_line_id: `x${i}`, user_id: "u1", item_id: id(i) })),
     })
     const { plan } = await (await import("./marketplaces/ebay/sync")).planEbayHistoryFor(admin, "u1")
