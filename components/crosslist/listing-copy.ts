@@ -64,8 +64,10 @@ function legacyCopy(text: string) {
  * They're fetched up front so the share sheet opens straight from the tap (iOS requires that).
  */
 export function useListingPhotos(photos: string[], title: string) {
-  const [files, setFiles] = useState<File[] | null>(null)
+  const [loaded, setLoaded] = useState<{ key: string; files: File[] } | null>(null)
   const key = photos.join("|")
+  // Null again while a changed set of photos loads, so nobody saves the old ones.
+  const files = loaded?.key === key ? loaded.files : null
   useEffect(() => {
     let cancelled = false
     Promise.all(
@@ -73,7 +75,7 @@ export function useListingPhotos(photos: string[], title: string) {
         const b = await (await fetch(u)).blob()
         return new File([b], `photo-${i + 1}.jpg`, { type: b.type || "image/jpeg" })
       }),
-    ).then((f) => !cancelled && setFiles(f), () => !cancelled && setFiles([]))
+    ).then((f) => !cancelled && setLoaded({ key, files: f }), () => !cancelled && setLoaded({ key, files: [] }))
     return () => {
       cancelled = true
     }
