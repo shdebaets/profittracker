@@ -36,11 +36,13 @@ vi.mock("@/lib/comps/tracked-refresh", () => ({ refreshTrackedProducts: async ()
 // The real access check, reduced to its answer: "paid" is a member, everyone else is not.
 vi.mock("@/lib/whop/access", () => ({ hasCrosslistAccess: async (userId: string) => userId === "paid" }))
 
-const rows = [{ user_id: "paid" }, { user_id: "unpaid" }]
+const rows = [{ id: "1", user_id: "paid" }, { id: "2", user_id: "unpaid" }]
 /** A query that resolves to both users whatever is filtered: enough for the two reads the job makes. */
 const query = () => {
-  const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => ok({ data: rows, error: null }) }
-  for (const m of ["select", "eq", "in", "not"]) q[m] = () => q
+  let left = rows
+  const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => ok({ data: left, error: null }) }
+  for (const m of ["select", "eq", "in", "not", "order", "limit"]) q[m] = () => q
+  q.gt = (_: string, id: string) => ((left = rows.filter((r) => r.id > id)), q)
   return q
 }
 vi.mock("@/lib/supabase/admin", () => ({

@@ -25,6 +25,7 @@ import { checkPoshmarkListings } from "@/lib/marketplaces/assisted-sync"
 import { marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
 import { photoLink } from "@/lib/photo-links"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { allRows } from "@/lib/supabase/all-rows"
 import { requireMember, requireUser } from "@/lib/supabase/server"
 import type { Listing } from "@/lib/types"
 import { reportError, UserError } from "@/lib/errors"
@@ -176,13 +177,14 @@ export type WatchedListing = { listingId: string; marketplace: string; url: stri
 export async function extensionWatchList(): Promise<Result<WatchedListing[]>> {
   try {
     const { supabase } = await requireMember()
-    const { data, error } = await supabase
-      .from("marketplace_listings")
-      .select("id, marketplace, external_url")
-      .in("status", ["active", "delist_pending"])
-      .in("marketplace", ["poshmark", "mercari"])
-      .not("external_url", "is", null)
-    if (error) throw error
+    const data = await allRows(() =>
+      supabase
+        .from("marketplace_listings")
+        .select("id, marketplace, external_url")
+        .in("status", ["active", "delist_pending"])
+        .in("marketplace", ["poshmark", "mercari"])
+        .not("external_url", "is", null),
+    )
     return { ok: true, data: data.map((l) => ({ listingId: l.id, marketplace: l.marketplace, url: l.external_url! })) }
   } catch (e) {
     return fail(e) as { ok: false; error: string }

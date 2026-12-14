@@ -2,6 +2,7 @@
 // Its own step in the daily cron, so sellers without eBay connected get outcomes too.
 import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { allRows } from "@/lib/supabase/all-rows"
 import { SALE_WINDOW_MS, settleOffers, type OpenOffer, type SaleLine } from "./offers-settle"
 
 const BATCH = 1000
@@ -62,12 +63,14 @@ export async function settleAllOffers(admin: SupabaseClient, now = new Date()) {
 
   // Sales already credited to an offer in an earlier run.
   const taken = new Set<string>()
-  const { data: linked } = await admin
-    .from("smart_offers")
-    .select("sale_marketplace, sale_line_id")
-    .not("sale_line_id", "is", null)
-    .gte("sent_at", new Date(Date.parse(earliest) - SALE_WINDOW_MS).toISOString())
-  for (const l of linked ?? []) taken.add(`${l.sale_marketplace}:${l.sale_line_id}`)
+  const linked = await allRows(() =>
+    admin
+      .from("smart_offers")
+      .select("id, sale_marketplace, sale_line_id")
+      .not("sale_line_id", "is", null)
+      .gte("sent_at", new Date(Date.parse(earliest) - SALE_WINDOW_MS).toISOString()),
+  )
+  for (const l of linked) taken.add(`${l.sale_marketplace}:${l.sale_line_id}`)
 
   let sold = 0, expired = 0
   const settledAt = now.toISOString()

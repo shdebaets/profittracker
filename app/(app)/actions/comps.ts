@@ -9,7 +9,9 @@ import { overpricedItems, type Overpriced } from "@/lib/comps/overpriced"
 import { soldKey } from "@/lib/comps/sold-api"
 import { median, queryKey } from "@/lib/comps/stats"
 import type { Item } from "@/lib/types"
+import { askingPrice } from "@/lib/stale"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { allRows } from "@/lib/supabase/all-rows"
 import { requireMember } from "@/lib/supabase/server"
 import { AiError } from "@/lib/ai/listing"
 import { COMP_PHOTO_DAILY_LIMIT, identifyFromPhoto } from "@/lib/comps/photo"
@@ -193,19 +195,29 @@ export async function refreshTracked(id: string): Promise<ActionResult> {
   }
 }
 
-export type OverpricedResult = { ok: true; items: Overpriced[]; checked: number } | { ok: false; error: string }
+/** `next`: pass it back to carry on when time ran out before every item was looked up (`looked` of `total`). */
+export type OverpricedResult = { ok: true; items: Overpriced[]; checked: number; looked: number; total: number; next: string | null } | { ok: false; error: string }
+
+const OVERPRICED_BUDGET_MS = 60_000
 
 /** Compare each priced inventory item with the sold comps on file for its title (last 90 days). */
-export async function findOverpriced(): Promise<OverpricedResult> {
+export async function findOverpriced(after: string | null = null): Promise<OverpricedResult> {
   try {
     const { supabase, userId } = await requireMember()
-    const { data, error } = await supabase.from("items").select("*, listings:marketplace_listings(*)").eq("status", "inventory")
-    if (error) throw error
-    const items = (data ?? []) as Item[]
+    const from = z.uuid().nullable().parse(after)
+    const started = Date.now()
+    const rows = await allRows<Item>(() => {
+      const q = supabase.from("items").select("*, listings:marketplace_listings(*)").eq("status", "inventory")
+      return from ? q.gt("id", from) : q
+    })
+    const items = rows.filter((i) => i.title && askingPrice(i) != null)
+    let looked = 0
     const since = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10)
     const medians = new Map<string, number>()
     let checked = 0
     for (const i of items) {
+      if (Date.now() - started > OVERPRICED_BUDGET_MS) break
+      looked++
       if (!i.title) continue
       const { data: rows } = await supabase
         .from("comp_sales")
@@ -223,7 +235,7 @@ export async function findOverpriced(): Promise<OverpricedResult> {
         checked++
       }
     }
-    return { ok: true, items: overpricedItems(items, medians), checked }
+    return { ok: true, items: overpricedItems(items, medians), checked, looked, total: items.length, next: looked < items.length ? (items[looked - 1]?.id ?? from) : null }
   } catch (e) {
     return fail(e) as { ok: false; error: string }
   }

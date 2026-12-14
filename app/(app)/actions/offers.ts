@@ -5,6 +5,7 @@ import { z } from "zod"
 import { ASSISTED_OFFER_SITES, dueOffers, type DueOffer, type OfferCandidate } from "@/lib/offers-assisted"
 import { lastSentByListing, type OfferRule } from "@/lib/offers"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { allRows } from "@/lib/supabase/all-rows"
 import { requireMember } from "@/lib/supabase/server"
 import { fail, type ActionResult } from "./result"
 
@@ -47,20 +48,21 @@ export type AssistedOffersResult = { ok: true; offers: DueOffer[] } | { ok: fals
 export async function getAssistedOffers(): Promise<AssistedOffersResult> {
   try {
     const { supabase } = await requireMember()
-    const [{ data: rule }, { data: listings, error }, { data: sent }] = await Promise.all([
-      supabase.from("smart_offer_rules").select("*").maybeSingle<OfferRule & { enabled: boolean }>(),
-      supabase
+    const { data: rule } = await supabase.from("smart_offer_rules").select("*").maybeSingle<OfferRule & { enabled: boolean }>()
+    if (!rule?.enabled) return { ok: true, offers: [] }
+    // Older offers can't hold one back any more.
+    const since = new Date(Date.now() - (rule.every_days + 1) * 86_400_000).toISOString()
+    const [listings, sent] = await Promise.all([
+      allRows(() => supabase
         .from("marketplace_listings")
         .select("id, item_id, marketplace, external_url, listed_at, price_cents, item:items(title, cost_cents, cost_unknown, list_price_cents, status)")
         .in("marketplace", [...ASSISTED_OFFER_SITES])
-        .eq("status", "active"),
-      supabase.from("smart_offers").select("listing_id, sent_at").in("marketplace", [...ASSISTED_OFFER_SITES]).order("sent_at", { ascending: false }).limit(500),
+        .eq("status", "active")),
+      allRows(() => supabase.from("smart_offers").select("id, listing_id, sent_at").in("marketplace", [...ASSISTED_OFFER_SITES]).gte("sent_at", since)),
     ])
-    if (error) throw error
-    if (!rule?.enabled) return { ok: true, offers: [] }
-    const lastSent = lastSentByListing(sent ?? [])
+    const lastSent = lastSentByListing(sent)
     type Row = { id: string; item_id: string; marketplace: string; external_url: string | null; listed_at: string | null; price_cents: number | null; item: unknown }
-    const candidates: OfferCandidate[] = ((listings ?? []) as Row[]).flatMap((l) => {
+    const candidates: OfferCandidate[] = (listings as Row[]).flatMap((l) => {
       const item = (Array.isArray(l.item) ? l.item[0] : l.item) as { title: string | null; cost_cents: number; cost_unknown: boolean; list_price_cents: number | null; status: string } | null
       if (!item || item.status !== "inventory") return []
       return [{
