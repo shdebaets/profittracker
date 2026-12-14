@@ -279,6 +279,8 @@ export async function importListings(
       const { error } = await supabase.from("marketplace_listings").insert(rows)
       if (error) throw error
     }
+    // So a real import can be confirmed in the Vercel logs (row 269): search "[import done]".
+    console.log("[import done]", JSON.stringify({ userId, site: candidates[0]?.marketplace ?? null, created: p.create.length, linked: p.link.length, skipped: p.skip.length }))
 
     revalidatePath("/", "layout")
     return { ok: true, data: { created: p.create.length, linked: p.link.length, relisted, skipped: p.skip.length + p.relist.length - relisted } }
