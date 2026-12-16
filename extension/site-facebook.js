@@ -7,6 +7,8 @@
     id: "facebook",
     name: "Facebook",
     origin: "https://www.facebook.com",
+    /** The seller's own listings, where a new listing can be found if Publish left the tab elsewhere. */
+    manage: "https://www.facebook.com/marketplace/you/selling",
     photoLimit: 10,
     itemPattern: /\/marketplace\/item\/\d+/,
     isCreatePage: (path) => path.startsWith("/marketplace/create"),

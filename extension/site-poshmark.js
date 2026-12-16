@@ -9,6 +9,8 @@
     id: "poshmark",
     name: "Poshmark",
     origin: "https://poshmark.com",
+    /** The seller's own listings, where a new listing can be found if Publish left the tab elsewhere. */
+    manage: "https://poshmark.com/closet",
     photoLimit: 16,
     itemPattern: /\/listing\/[^/?#]*-[0-9a-f]{24}/,
     isCreatePage: (path) => path.startsWith("/create-listing"),
