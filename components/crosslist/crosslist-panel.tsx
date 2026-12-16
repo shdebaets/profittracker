@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils"
 import { GENERIC_ERROR } from "@/lib/errors"
 import { isPhone } from "@/lib/extension-status"
 import { isOnSite, nextSite } from "@/lib/crosslist/phone-steps"
+import { isUnconfirmed } from "@/lib/crosslist/unconfirmed"
 
 const draftFrom = (i: Item): Draft => ({
   title: i.title ?? "",
@@ -292,6 +293,7 @@ function Chip({ tone, children }: { tone: "live" | "warn" | "muted" | "ready"; c
 function statusChip(l?: Listing, missing?: string[]) {
   if (!l && missing) return missing.length ? <Chip tone="muted">{missing.length} field{missing.length === 1 ? "" : "s"} left</Chip> : <Chip tone="ready">Ready to list</Chip>
   if (!l) return <Chip tone="muted">Not listed</Chip>
+  if (isUnconfirmed(l)) return <Chip tone="warn">Not confirmed</Chip>
   switch (l.status) {
     case "active": return <Chip tone="live">Live{l.price_cents ? ` · ${formatCents(l.price_cents)}` : ""}</Chip>
     case "delist_pending": return <Chip tone="warn">Delist now</Chip>
@@ -311,6 +313,49 @@ function useRun() {
       after?.()
     })
   return [pending, run] as const
+}
+
+/** A site listing marked listed without a link (row 307): add the link, or remove it if it never went up. */
+function ConfirmListing({ listing, m }: { listing: Listing; m: Marketplace }) {
+  const [url, setUrl] = useState("")
+  const [pending, run] = useRun()
+  return (
+    <>
+      <p className="text-sm text-loss">
+        FlipLedger has no link for this {m.short} listing, so it can&apos;t tell it&apos;s up. Find it in your {m.short} listings and paste its link here. If it isn&apos;t there, it never posted.
+      </p>
+      <div className="flex gap-2">
+        <TextInput
+          type="url" inputMode="url" placeholder={`${m.short} listing link`}
+          value={url} onChange={(e) => setUrl(e.target.value)} className="h-11"
+        />
+        <button
+          disabled={pending || !url.trim()}
+          onClick={() =>
+            run(() => markAssistedListed(listing.item_id, { marketplace: m.id, url, priceCents: listing.price_cents }), `Confirmed on ${m.short}`)
+          }
+          className="h-11 shrink-0 rounded-xl bg-profit px-4 font-bold text-white disabled:opacity-60"
+        >
+          Save link
+        </button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <a href={m.manageUrl} target="_blank" rel="noopener noreferrer" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border font-semibold">
+          My {m.short} listings <ExternalLink className="size-4" />
+        </a>
+        <button
+          disabled={pending}
+          onClick={() => {
+            if (!confirm(`Remove ${m.label} from this item? Do this if the listing isn't on ${m.label}.`)) return
+            run(() => forgetListing(listing.id), `Removed ${m.short}`)
+          }}
+          className="flex h-11 items-center justify-center gap-1.5 rounded-xl border font-semibold text-destructive disabled:opacity-60"
+        >
+          It&apos;s not up
+        </button>
+      </div>
+    </>
+  )
 }
 
 function LiveActions({ listing, m, title, photoUrls = [] }: { listing: Listing; m: Marketplace; title: string; photoUrls?: string[] }) {
@@ -360,6 +405,7 @@ function LiveActions({ listing, m, title, photoUrls = [] }: { listing: Listing; 
       </>
     )
   }
+  if (isUnconfirmed(listing)) return <ConfirmListing listing={listing} m={m} />
   return (
     <div className="grid grid-cols-2 gap-2">
       <SyncNotice listing={listing} m={m} url={url} title={title} photoUrls={photoUrls} />

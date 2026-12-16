@@ -96,17 +96,42 @@
     showFilled(job, done, [], "Didn't publish by itself: the publish steps didn't finish.")
   }
 
+  // Row 307 (Dec 2026): only the new listing's own link proves it posted. Reaching "Your listings",
+  // or the seller clicking "I published it", isn't enough: Facebook listings that never went up
+  // were showing as listed. With no link, nothing is recorded and the seller is told what to do.
   let finishing = false
   async function finishListing(job) {
     if (finishing) return
     finishing = true
-    D.panel({ title: "Recording it…", lines: ["Looking for your new listing."] })
-    const here = location.href.match(site.itemPattern)
-    const url = here
-      ? location.href.slice(0, here.index + here[0].length)
-      : await D.waitFor(() => FL.findListingHref(document.querySelectorAll("a[href]"), job.title, site.itemPattern, site.origin), 6000)
-    await send({ type: "DONE", url })
-    D.panel({ title: "Done", lines: ["Saved in FlipLedger. You can close this tab."], buttons: [{ label: "Close", onClick: D.closePanel }] })
+    try {
+      D.panel({ title: "Recording it…", lines: [`Looking for your new listing on ${site.name}.`] })
+      const here = location.href.match(site.itemPattern)
+      const url = here
+        ? location.href.slice(0, here.index + here[0].length)
+        : await D.waitFor(() => FL.findListingHref(document.querySelectorAll("a[href]"), job.title, site.itemPattern, site.origin), 15000)
+      if (!url) return notFound(job)
+      await send({ type: "DONE", url })
+      D.panel({ title: "Done", lines: ["Saved in FlipLedger. You can close this tab."], buttons: [{ label: "Close", onClick: D.closePanel }] })
+    } finally {
+      finishing = false
+    }
+  }
+
+  function notFound(job) {
+    const listings = site.manage || `${site.origin}/`
+    D.panel({
+      title: `Couldn't find it on ${site.name}`,
+      lines: [
+        `FlipLedger didn't mark "${job.title}" as listed, because it couldn't find the new listing.`,
+        `If you clicked ${site.name}'s Publish, open your ${site.name} listings, click the new one and press "Look again" on its page. ${site.name} sometimes reviews a listing first.`,
+        "If it isn't there, it didn't post: go back and publish it.",
+      ],
+      buttons: [
+        { label: "Look again", primary: true, onClick: () => finishListing(job) },
+        { label: `My ${site.name} listings`, onClick: () => location.assign(listings) },
+        { label: "Cancel", onClick: () => cancel(`Not marked listed on ${site.name}: couldn't find the listing`) },
+      ],
+    })
   }
 
   async function cancel(reason) {

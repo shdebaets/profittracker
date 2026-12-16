@@ -10,6 +10,8 @@
     id: "mercari",
     name: "Mercari",
     origin: "https://www.mercari.com",
+    /** The seller's own listings, where a new listing can be found if Publish left the tab elsewhere. */
+    manage: "https://www.mercari.com/mypage/listings/",
     photoLimit: 12,
     itemPattern: /\/(us\/)?item\/m\d+/,
     // Sold lists may link each sale to its transaction page instead of the item page.
