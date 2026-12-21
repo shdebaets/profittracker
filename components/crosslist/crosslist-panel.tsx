@@ -1085,13 +1085,14 @@ function EbayPublish({
       </div>
       {aspects && (
         <div className="flex flex-col gap-2">
-          <div className="grid gap-2 sm:grid-cols-2">
+          {/* Stacked, not side by side: three boxes in half the sheet left no room for "12.5" (row 334, Dec 21). */}
+          <div className="grid gap-2">
             <div>
               <FieldLabel htmlFor="ebay-weight">Packed weight{weightRequired && <span className="text-loss"> *</span>}</FieldLabel>
               <WeightInput id="ebay-weight" lb={lb} oz={oz} onLb={setLb} onOz={setOz} />
             </div>
             <div>
-              <FieldLabel htmlFor="ebay-box">Box size</FieldLabel>
+              <FieldLabel htmlFor="ebay-box">Box size (inches)</FieldLabel>
               <DimsInput id="ebay-box" value={box} onChange={setBox} />
             </div>
           </div>
