@@ -20,6 +20,16 @@ export function hasChanges(c: ListingChanges) {
   return Object.values(c).some((v) => v !== undefined)
 }
 
+/** What one listing gets: a listing with its own price leaves a list price change out. Pure. */
+export function forListing(l: Pick<Listing, "price_cents">, changes: ListingChanges, keepOwnPriceFrom?: number | null): ListingChanges {
+  if (changes.priceCents === undefined || keepOwnPriceFrom === undefined) return changes
+  const own = l.price_cents != null && keepOwnPriceFrom != null && l.price_cents !== keepOwnPriceFrom
+  if (!own) return changes
+  const rest = { ...changes }
+  delete rest.priceCents
+  return rest
+}
+
 export type SyncOutcome = { listingId: string; marketplace: string; status: "synced" | "pending" | "failed"; error?: string }
 
 /**
@@ -30,7 +40,15 @@ export async function propagateToListings(
   supabase: SupabaseClient,
   itemId: string,
   changes: ListingChanges,
-  opts: { canUseApi: boolean; listingId?: string },
+  opts: {
+    canUseApi: boolean
+    listingId?: string
+    /**
+     * The item's list price before this change. A listing priced differently from it has its own
+     * price (row 335) and keeps it; it still gets the other changes.
+     */
+    keepOwnPriceFrom?: number | null
+  },
 ): Promise<SyncOutcome[]> {
   if (!hasChanges(changes)) return []
   let q = supabase.from("marketplace_listings").select("*").eq("item_id", itemId).eq("status", "active")
@@ -39,8 +57,10 @@ export async function propagateToListings(
   if (error) throw error
   const out: SyncOutcome[] = []
   for (const l of (data ?? []) as Listing[]) {
-    const pending = mergeChanges(l.pending_changes, changes)
-    const price = changes.priceCents !== undefined ? { price_cents: changes.priceCents } : {}
+    const mine = forListing(l, changes, opts.keepOwnPriceFrom)
+    if (!hasChanges(mine)) continue
+    const pending = mergeChanges(l.pending_changes, mine)
+    const price = mine.priceCents !== undefined ? { price_cents: mine.priceCents } : {}
     if (l.marketplace === "ebay" && opts.canUseApi) {
       try {
         await reviseEbayListing(l, pending)

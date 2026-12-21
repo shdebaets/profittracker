@@ -10,7 +10,7 @@ import { BuyerReturnForm, StoreRefundStatus, StoreReturnForm, UndoStoreReturn } 
 import { MoneyInput } from "@/components/fields"
 import { daysUntil, formatDate, formatDateTime } from "@/lib/dates"
 import { formatCents, formatPct, toCents } from "@/lib/money"
-import { itemSale, presetFor } from "@/lib/profit"
+import { itemSale, salePresetLabel } from "@/lib/profit"
 import type { Item } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ListingBadges } from "@/components/crosslist/listing-badges"
@@ -54,7 +54,7 @@ export function ItemDetail({
     rows.push(
       ["Sold", formatDateTime(item.sold_at!)],
       ["Sale price / unit", formatCents(item.sale_price_cents ?? 0)],
-      ["Platform", presetFor(item.platform).label],
+      ["Platform", salePresetLabel(item)],
       ["Revenue", formatCents(sale.revenue)],
       ["Fees", formatCents(sale.fees)],
       ["Label / shipping", formatCents(sale.shipping)],

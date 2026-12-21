@@ -97,8 +97,39 @@ export function packedWeightOz(lb: string, oz: string): number | null {
   return total || null
 }
 
-/** The inventory item's packageWeightAndSize. */
-export const toEbayPackage = (weightOz: number) => ({ weight: { value: weightOz, unit: "OUNCE" } })
+/** Catches typos in a box side (USPS tops out at 130 in length + girth). */
+export const PACKED_SIDE_MAX_IN = 130
+
+export type PackedDims = { lengthIn: number; widthIn: number; heightIn: number }
+
+/**
+ * Box size as typed (inches) → the three sides, longest first (row 334). Null when all three are blank,
+ * "invalid" when only some are filled or one isn't a size.
+ */
+export function packedDims(l: string, w: string, h: string): PackedDims | null | "invalid" {
+  const raw = [l, w, h].map((s) => s.trim().replace(",", "."))
+  if (raw.every((s) => !s)) return null
+  const n = raw.map(Number)
+  if (n.some((x, i) => !raw[i] || !(x > 0) || x > PACKED_SIDE_MAX_IN)) return "invalid"
+  const [lengthIn, widthIn, heightIn] = n.map((x) => Math.round(x * 10) / 10).sort((a, b) => b - a)
+  return { lengthIn, widthIn, heightIn }
+}
+
+/** "2 lb 4 oz", "12 oz". */
+export function weightText(oz: number): string {
+  const lb = Math.floor(oz / 16)
+  const rest = Math.round((oz - lb * 16) * 10) / 10
+  return [lb && `${lb} lb`, (rest || !lb) && `${rest} oz`].filter(Boolean).join(" ")
+}
+
+/** "12 × 9 × 4 in". */
+export const dimsText = (d: PackedDims) => `${d.lengthIn} × ${d.widthIn} × ${d.heightIn} in`
+
+/** The inventory item's packageWeightAndSize: weight, plus the box size when given. */
+export const toEbayPackage = (weightOz?: number | null, dims?: PackedDims | null) => ({
+  ...(weightOz ? { weight: { value: weightOz, unit: "OUNCE" } } : {}),
+  ...(dims ? { dimensions: { length: dims.lengthIn, width: dims.widthIn, height: dims.heightIn, unit: "INCH" } } : {}),
+})
 
 /**
  * eBay condition IDs (what a category's condition policy lists) → Inventory API ConditionEnum.

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { compLookup, compPhotoIdentify, refreshTracked, trackProduct, untrackProduct } from "@/app/(app)/actions/comps"
 import { createItem } from "@/app/(app)/actions/items"
 import { useEntry } from "@/components/entry/entry-provider"
+import { useFeeRates } from "@/components/fee-rates"
 import { MoneyInput, NativeSelect, TextInput } from "@/components/fields"
 import type { CompLookup, CompPick } from "@/lib/comps/lookup"
 import { feeText, platformProfit, PROFIT_PLATFORMS, profitPlatform } from "@/lib/comps/profit"
@@ -185,7 +186,8 @@ export function CompView({ tracked, initialQuery }: { tracked: Tracked[]; initia
   const costCents = toCents(cost)
   const shipCents = toCents(ship)
   const plat = profitPlatform(platform)
-  const profit = s?.estimate != null && costCents > 0 ? platformProfit(costCents, s.estimate, platform, shipCents) : null
+  const rates = useFeeRates()
+  const profit = s?.estimate != null && costCents > 0 ? platformProfit(costCents, s.estimate, platform, shipCents, rates) : null
   const savedHere = !!result && saved === result.query
 
   function saveNow() {
@@ -395,7 +397,7 @@ export function CompView({ tracked, initialQuery }: { tracked: Tracked[]; initia
                 <p className={cn("rounded-2xl px-4 py-3 font-semibold", profit.profit > 0 ? "bg-profit-soft text-profit" : "bg-loss/10 text-loss")}>
                   Buy at {formatCents(costCents)}, sells for ~{formatCents(s.estimate)}, profit ~{formatCents(profit.profit)}
                   <span className="block text-xs font-normal text-muted-foreground">
-                    {feeText(plat, s.estimate ?? 0) === "no fee" ? `No ${plat.label} fee` : `After ${plat.label}'s ${feeText(plat, s.estimate ?? 0)} fee (${formatCents(profit.fees)})`}
+                    {feeText(plat, s.estimate ?? 0, rates) === "no fee" ? `No ${plat.label} fee` : `After ${plat.label}'s ${feeText(plat, s.estimate ?? 0, rates)} fee (${formatCents(profit.fees)})`}
                     {profit.label ? ` and a ${formatCents(profit.label)} shipping label` : ", no shipping label"}. Sale price from eBay.
                   </span>
                 </p>
@@ -555,12 +557,13 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function TrackedList({ tracked, platform, shipCents, onOpen }: { tracked: Tracked[]; platform: string; shipCents: number; onOpen: (t: Tracked) => void }) {
   const [pending, start] = useTransition()
+  const rates = useFeeRates()
   return (
     <section className="flex flex-col gap-2">
       <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">Tracked products</p>
       {tracked.map((t) => {
         const est = t.stats?.estimate ?? null
-        const p = est != null && t.target_cost_cents ? platformProfit(t.target_cost_cents, est, platform, shipCents) : null
+        const p = est != null && t.target_cost_cents ? platformProfit(t.target_cost_cents, est, platform, shipCents, rates) : null
         return (
           <div key={t.id} className="flex items-center gap-3 rounded-2xl border bg-card p-3">
             <button onClick={() => onOpen(t)} className="min-w-0 flex-1 text-left">

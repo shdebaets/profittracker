@@ -1,7 +1,8 @@
 "use client"
 
 import { Tag } from "lucide-react"
-import { feeLabel, PICKABLE_PRESETS, presetFor, type Fee } from "@/lib/profit"
+import { useFeeRates } from "@/components/fee-rates"
+import { feeLabel, pickablePresets, presetFor, type Fee } from "@/lib/profit"
 import type { Platform } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -27,7 +28,9 @@ export function FeePresetGrid({
   fee: Fee
 }) {
   // A sale saved with an old preset still shows it as picked.
-  const presets = PICKABLE_PRESETS.some((p) => p.id === platform) ? PICKABLE_PRESETS : [...PICKABLE_PRESETS, presetFor(platform)]
+  const rates = useFeeRates()
+  const pickable = pickablePresets(rates)
+  const presets = pickable.some((p) => p.id === platform) ? pickable : [...pickable, presetFor(platform)]
   return (
     <div className="rounded-2xl border bg-card p-4">
       <div className="mb-3 flex items-center justify-between gap-2">

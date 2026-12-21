@@ -7,6 +7,7 @@ import { fetchGoogleSheet, importBacklogExpenses, importBacklogItems, undoBacklo
 import { NativeSelect, TextInput } from "@/components/fields"
 import { EXPENSE_FIELDS, guessMapping, ITEM_FIELDS, type ImportKind, type Mapping } from "@/lib/backlog/columns"
 import { cellText, parseCsv, splitHeader, type Table } from "@/lib/backlog/parse"
+import { useFeeRates } from "@/components/fee-rates"
 import { makeRefs, mapExpenseRow, mapItemRow, type ExpenseRow, type ItemRow } from "@/lib/backlog/rows"
 import { exportCsv } from "@/lib/csv"
 import { GENERIC_ERROR } from "@/lib/errors"
@@ -45,6 +46,7 @@ export function BacklogImport({ mileageRateCents }: { mileageRateCents: number }
   const [done, setDone] = useState<Done | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
+  const rates = useFeeRates()
   const fields = kind === "items" ? ITEM_FIELDS : EXPENSE_FIELDS
   const table = useMemo(() => (loaded ? splitHeader(loaded.tables[tab]?.rows ?? []) : null), [loaded, tab])
 
@@ -113,13 +115,13 @@ export function BacklogImport({ mileageRateCents }: { mileageRateCents: number }
     const offset = (loaded?.tables[tab]?.rows.length ?? 0) - table.rows.length + 1
     table.rows.slice(0, MAX_ROWS).forEach((cells, i) => {
       const r = kind === "items"
-        ? mapItemRow(cells, mapping as Mapping<(typeof ITEM_FIELDS)[number]["key"]>, i + offset, ref, now)
+        ? mapItemRow(cells, mapping as Mapping<(typeof ITEM_FIELDS)[number]["key"]>, i + offset, ref, now, rates)
         : mapExpenseRow(cells, mapping as Mapping<(typeof EXPENSE_FIELDS)[number]["key"]>, i + offset, ref, mileageRateCents)
       if (r.ok) good.push(r.row)
       else bad.push({ line: r.line, reason: r.reason })
     })
     return { good, bad, over: Math.max(0, table.rows.length - MAX_ROWS) }
-  }, [table, mapping, kind, mileageRateCents, loaded, tab])
+  }, [table, mapping, kind, mileageRateCents, loaded, tab, rates])
 
   const missing = mapping ? (kind === "items" ? (mapping.title < 0 ? ["Item name"] : []) : [mapping.date < 0 && "Date", mapping.amount < 0 && mapping.miles < 0 && "Amount or Miles"].filter((x): x is string => !!x)) : []
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { decrypt, encrypt } from "@/lib/crypto"
 import { fitWithin } from "@/lib/image"
 import { challengeResponse } from "./deletion"
-import { adFeeCents, canPromote, defaultConditionId, EBAY_CONDITION_ENUM, EBAY_MARKETING_SCOPE, formatAdRate, normalizeAdRate, ebayTitle, missingPolicies, ordersToSales, packedWeightOz, policyBodies, policyNeedsWeight, setupGaps, toEbayPackage, type EbayOrder } from "./mapping"
+import { adFeeCents, canPromote, defaultConditionId, EBAY_CONDITION_ENUM, EBAY_MARKETING_SCOPE, formatAdRate, normalizeAdRate, ebayTitle, missingPolicies, ordersToSales, packedDims, packedWeightOz, policyBodies, weightText, dimsText, policyNeedsWeight, setupGaps, toEbayPackage, type EbayOrder } from "./mapping"
 
 describe("ordersToSales", () => {
   const order: EbayOrder = {
@@ -204,5 +204,27 @@ describe("packed weight", () => {
     expect(policyNeedsWeight({})).toBe(false)
     // The starter policy FlipLedger makes is flat rate.
     expect(policyNeedsWeight(policyBodies({ shipping: { free: false, costCents: 899, handlingDays: 2 }, returns: { accepted: true } }).fulfillment)).toBe(false)
+  })
+})
+
+describe("box size (row 334)", () => {
+  it("reads three sides, longest first", () => {
+    expect(packedDims("9", "12", "4")).toEqual({ lengthIn: 12, widthIn: 9, heightIn: 4 })
+    expect(packedDims(" 10,5", "8", "2")).toEqual({ lengthIn: 10.5, widthIn: 8, heightIn: 2 })
+    expect(packedDims("", " ", "")).toBeNull()
+  })
+  it("needs all three, each a real size", () => {
+    for (const d of [["12", "9", ""], ["12", "x", "4"], ["0", "9", "4"], ["131", "9", "4"]]) expect(packedDims(d[0], d[1], d[2])).toBe("invalid")
+  })
+  it("goes to eBay with the weight, and reads back as text", () => {
+    expect(toEbayPackage(20, { lengthIn: 12, widthIn: 9, heightIn: 4 })).toEqual({
+      weight: { value: 20, unit: "OUNCE" },
+      dimensions: { length: 12, width: 9, height: 4, unit: "INCH" },
+    })
+    expect(toEbayPackage(null, { lengthIn: 12, widthIn: 9, heightIn: 4 })).toEqual({ dimensions: { length: 12, width: 9, height: 4, unit: "INCH" } })
+    expect(weightText(36)).toBe("2 lb 4 oz")
+    expect(weightText(32)).toBe("2 lb")
+    expect(weightText(12.5)).toBe("12.5 oz")
+    expect(dimsText({ lengthIn: 12, widthIn: 9, heightIn: 4 })).toBe("12 × 9 × 4 in")
   })
 })

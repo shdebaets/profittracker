@@ -3,7 +3,7 @@ import { UserError } from "@/lib/errors"
 import type { ApiAdapter } from "@/lib/marketplaces/types"
 import type { Listing } from "@/lib/types"
 import { EBAY_MARKETPLACE_ID, EbayError, ebayConfig, ebayFetch } from "./client"
-import { EBAY_CONDITION, EBAY_CONDITION_ENUM, ebayTitle, policyNeedsWeight, setupGaps, toEbayMoney, toEbayPackage, type EbayOrder } from "./mapping"
+import { EBAY_CONDITION, EBAY_CONDITION_ENUM, ebayTitle, policyNeedsWeight, setupGaps, toEbayMoney, toEbayPackage, type EbayOrder, type PackedDims } from "./mapping"
 import { requireUserToken } from "./oauth"
 import { endTradingItem, isImportedEbayListing, reviseTradingItem } from "./trading"
 
@@ -27,6 +27,8 @@ export type PublishInput = {
   imageUrls: string[]
   /** Packed weight in ounces. eBay insists on it when the shipping policy charges by weight. */
   weightOz?: number
+  /** Box size, sent with the weight (row 334). */
+  dims?: PackedDims | null
 }
 
 export async function publishToEbay(userId: string, input: PublishInput) {
@@ -49,7 +51,7 @@ export async function publishToEbay(userId: string, input: PublishInput) {
       availability: { shipToLocationAvailability: { quantity: input.quantity } },
       condition: (input.conditionId && EBAY_CONDITION_ENUM[input.conditionId]) || EBAY_CONDITION[input.item.condition ?? "good"],
       product: { title, description, aspects, imageUrls: input.imageUrls.slice(0, 24) },
-      ...(input.weightOz ? { packageWeightAndSize: toEbayPackage(input.weightOz) } : {}),
+      ...(input.weightOz || input.dims ? { packageWeightAndSize: toEbayPackage(input.weightOz, input.dims) } : {}),
     },
   })
 

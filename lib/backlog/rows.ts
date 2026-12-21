@@ -2,7 +2,7 @@
 // Pure: no I/O. The server action validates the result again before saving.
 import { EXPENSE_CATEGORIES, type Platform } from "@/lib/types"
 import type { MarketplaceId } from "@/lib/marketplaces/registry"
-import { FEE_PRESETS, feeFor, mileageDeduction } from "@/lib/profit"
+import { FEE_PRESETS, feeFor, mileageDeduction, type FeeRates } from "@/lib/profit"
 import type { ExpenseField, ItemField, Mapping } from "./columns"
 import { parseDate, parseMoney, parsePercent, parseQty, parseYes } from "./values"
 
@@ -138,7 +138,7 @@ function hash(str: string): string {
 type Ref = ReturnType<typeof makeRefs>
 
 /** `line` is the spreadsheet's own row number, for messages. */
-export function mapItemRow(cells: string[], m: Mapping<ItemField>, line: number, ref: Ref, now = new Date()): RowResult<ItemRow> {
+export function mapItemRow(cells: string[], m: Mapping<ItemField>, line: number, ref: Ref, now = new Date(), rates?: FeeRates): RowResult<ItemRow> {
   const get = (f: ItemField) => (m[f] >= 0 ? (cells[m[f]] ?? "").trim() : "")
   const bad = (reason: string): RowResult<ItemRow> => ({ ok: false, line, reason })
   const money = (f: ItemField, label: string) => {
@@ -209,8 +209,8 @@ export function mapItemRow(cells: string[], m: Mapping<ItemField>, line: number,
     if (!soldAt) return bad("sold, but there's no sold date")
     if (price === null) return bad("sold, but there's no sale price")
     const plat = platformFrom(get("platform"))
-    // Their real fees when the sheet has them; else the platform's usual rate.
-    const preset = feeFor(plat?.platform ?? "cash", price * quantity + buyerShipping)
+    // Their real fees when the sheet has them; else the platform's usual rate (their own eBay rate, row 332).
+    const preset = feeFor(plat?.platform ?? "cash", price * quantity + buyerShipping, rates)
     const [feePct, feeFixed] =
       fees !== null ? [0, fees] : feeRate !== null ? [feeRate, 0] : plat ? [preset.pct, preset.fixedCents] : [0, 0]
     const row: ItemRow = {
