@@ -38,6 +38,13 @@ export type Item = {
   brand: string | null
   size: string | null
   list_price_cents: number | null
+  /** Price per marketplace before it's listed there, in cents (row 335); a site without one uses list_price_cents. */
+  site_prices?: Partial<Record<MarketplaceId, number>> | null
+  /** The packed parcel from the last eBay listing (row 334): ounces and inches, null until given. */
+  package_weight_oz?: number | null
+  package_length_in?: number | null
+  package_width_in?: number | null
+  package_height_in?: number | null
   /** "Write it from photos" suggestions (eBay category/specifics, other sites' categories); read with readHints. */
   ai_hints?: unknown
   /** Free-text category path, e.g. "Women > Shoes > Sneakers". */
@@ -163,6 +170,8 @@ export type Settings = {
   email_returns: boolean
   /** Return-deadline reminder push. */
   push_returns: boolean
+  /** The seller's eBay fee rate (fraction, e.g. 0.127 with a store); null = eBay's standard 13.6% (row 332). */
+  ebay_fee_pct: number | null
 }
 
 export const EXPENSE_CATEGORIES = [

@@ -15,7 +15,7 @@ import {
 } from "@/lib/marketplaces/ebay/adapter"
 import { EbayError, ebayConfig } from "@/lib/marketplaces/ebay/client"
 import {
-  AD_RATE_DEFAULT, AD_RATE_MAX, AD_RATE_MIN, canPromote, EBAY_PACKAGE_ERROR, normalizeAdRate, PACKED_WEIGHT_MAX_LB, setupGaps,
+  AD_RATE_DEFAULT, AD_RATE_MAX, AD_RATE_MIN, canPromote, EBAY_PACKAGE_ERROR, normalizeAdRate, PACKED_SIDE_MAX_IN, PACKED_WEIGHT_MAX_LB, setupGaps,
 } from "@/lib/marketplaces/ebay/mapping"
 import { authorizeUrl, getUserToken, requireUserToken } from "@/lib/marketplaces/ebay/oauth"
 import { promoteListing } from "@/lib/marketplaces/ebay/promote"
@@ -28,7 +28,7 @@ import { marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
 import { photoLink } from "@/lib/photo-links"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { allRows } from "@/lib/supabase/all-rows"
-import { requireMember, requireUser } from "@/lib/supabase/server"
+import { isMember, requireMember, requireUser } from "@/lib/supabase/server"
 import type { Listing } from "@/lib/types"
 import { reportError, UserError } from "@/lib/errors"
 import { fail, type ActionResult } from "./result"
@@ -75,9 +75,57 @@ export async function saveListingDetails(itemId: string, input: ListingDetails):
       if (d.title !== undefined && (d.title || null) !== before.title && d.title) changes.title = d.title
       if ((d.description || null) !== before.description && d.description) changes.description = d.description
       if (d.listPriceCents != null && d.listPriceCents !== before.list_price_cents) changes.priceCents = d.listPriceCents
-      await propagateToListings(supabase, itemId, changes, { canUseApi: true })
+      // A listing with its own price (row 335) keeps it when the list price changes.
+      await propagateToListings(supabase, itemId, changes, { canUseApi: true, keepOwnPriceFrom: before.list_price_cents })
     }
     return done()
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+const siteId = z.enum(["ebay", "mercari", "facebook", "depop", "vinted", "poshmark"])
+
+/**
+ * A price for one marketplace before it's listed there (row 335). Null, or the list price itself,
+ * clears it so the site follows the list price again.
+ */
+export async function setSitePrice(itemId: string, site: string, priceCents: number | null): Promise<ActionResult> {
+  try {
+    const id = z.uuid().parse(itemId)
+    const m = siteId.parse(site)
+    const cents = z.number().int().min(1).max(100_000_000).nullable().parse(priceCents)
+    const { supabase } = await requireMember()
+    const { data: item, error } = await supabase.from("items").select("site_prices, list_price_cents").eq("id", id).single()
+    if (error) throw error
+    const prices = { ...((item.site_prices as Record<string, number> | null) ?? {}) }
+    if (cents == null || cents === item.list_price_cents) delete prices[m]
+    else prices[m] = cents
+    const { error: upErr } = await supabase.from("items").update({ site_prices: prices }).eq("id", id)
+    if (upErr) throw upErr
+    return done()
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+/**
+ * Change one live listing's price, leaving the item's other listings alone (row 335): eBay is
+ * revised in place, the other sites get "Update <site>: change the price".
+ */
+export async function setListingPrice(listingId: string, priceCents: number): Promise<ActionResult> {
+  try {
+    const id = z.uuid().parse(listingId)
+    const cents = z.number().int().min(1, "Enter a price").max(100_000_000).parse(priceCents)
+    const { supabase } = await requireMember()
+    const { data: l, error } = await supabase.from("marketplace_listings").select("item_id, marketplace, status").eq("id", id).single()
+    if (error) throw error
+    if (l.status !== "active") throw new UserError("This listing isn't live any more.")
+    if (l.marketplace === "ebay" && cents < 99) throw new UserError("eBay needs a price of at least $0.99.")
+    const [out] = await propagateToListings(supabase, l.item_id, { priceCents: cents }, { canUseApi: await isMember(), listingId: id })
+    revalidatePath("/", "layout")
+    if (out?.status === "failed") return { ok: false, error: out.error ?? "eBay didn't take the new price." }
+    return { ok: true }
   } catch (e) {
     return fail(e)
   }
@@ -281,6 +329,15 @@ const publishSchema = z.object({
   adRate: z.number().nullable().optional(),
   /** Packed weight in ounces; null/absent when the seller left it blank. */
   weightOz: z.number().positive("Enter the packed weight").max(PACKED_WEIGHT_MAX_LB * 16, "Check the packed weight").nullable().optional(),
+  /** Box size in inches (row 334); null/absent when left blank. */
+  dims: z
+    .object({
+      lengthIn: z.number().positive().max(PACKED_SIDE_MAX_IN),
+      widthIn: z.number().positive().max(PACKED_SIDE_MAX_IN),
+      heightIn: z.number().positive().max(PACKED_SIDE_MAX_IN),
+    }, "Check the box size")
+    .nullable()
+    .optional(),
 })
 
 const adRateSchema = z
@@ -328,6 +385,7 @@ export async function publishEbay(
       aspects: Object.fromEntries(Object.entries(p.aspects).filter(([, v]) => v.length)),
       imageUrls: ((item.photo_paths as string[]) ?? []).map((path) => photoLink(origin, path)),
       weightOz: p.weightOz ?? undefined,
+      dims: p.dims ?? null,
     })
     const { data: listing, error: upErr } = await supabase
       .from("marketplace_listings")
@@ -350,7 +408,13 @@ export async function publishEbay(
       .select("id, external_id")
       .single()
     if (upErr) throw upErr
-    if (item.list_price_cents == null) await supabase.from("items").update({ list_price_cents: p.priceCents }).eq("id", itemId)
+    // Fill a blank list price, and keep the parcel for the next listing and the other sites' kits (row 334).
+    const keep = {
+      ...(item.list_price_cents == null ? { list_price_cents: p.priceCents } : {}),
+      ...(p.weightOz ? { package_weight_oz: p.weightOz } : {}),
+      ...(p.dims ? { package_length_in: p.dims.lengthIn, package_width_in: p.dims.widthIn, package_height_in: p.dims.heightIn } : {}),
+    }
+    if (Object.keys(keep).length) await supabase.from("items").update(keep).eq("id", itemId)
 
     // The listing is live now; a failed promotion is reported but doesn't undo it.
     let promoteError: string | undefined

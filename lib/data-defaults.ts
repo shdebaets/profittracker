@@ -16,4 +16,5 @@ export const DEFAULT_SETTINGS: Settings = {
   push_tax_reminders: true,
   email_returns: true,
   push_returns: true,
+  ebay_fee_pct: null,
 }

@@ -17,7 +17,7 @@ import { dollars, exportCsv } from "@/lib/csv"
 import { daysUntil, inRange, isCustom, periodLabel, RANGE_LABELS, toDateInput, type Period, type Range } from "@/lib/dates"
 import { PeriodPicker } from "@/components/period-picker"
 import { formatCents } from "@/lib/money"
-import { itemSale, presetFor, storeRefundCents, summarize } from "@/lib/profit"
+import { itemSale, salePresetLabel, storeRefundCents, summarize } from "@/lib/profit"
 import type { Item } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -138,7 +138,7 @@ export function InventoryView({
           store: i.store ?? "",
           purchased_at: i.purchased_at,
           sold_at: i.sold_at ?? "",
-          platform: i.platform ? presetFor(i.platform).label : "",
+          platform: i.platform ? salePresetLabel(i) : "",
           unit_sale_price: dollars(i.sale_price_cents),
           buyer_shipping: s ? dollars(i.buyer_shipping_cents) : "",
           revenue: s ? dollars(s.revenue) : "",

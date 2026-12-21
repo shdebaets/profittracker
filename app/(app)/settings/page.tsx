@@ -9,6 +9,7 @@ import { isMember, requireUser } from "@/lib/supabase/server"
 import { CrosslistUpsell } from "@/components/crosslist/crosslist-upsell"
 import { BacklogImport } from "@/components/backlog/backlog-import"
 import { InstallAppCard } from "@/components/install-app-card"
+import { EbayFeeRate } from "./ebay-fee-rate"
 import { MarketplacesSettings } from "./marketplaces"
 import { SettingsForm } from "./settings-form"
 import { SmartOffers, type OfferLog, type OfferRuleRow } from "./smart-offers"
@@ -51,6 +52,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         </span>
       </Link>
       <SettingsForm settings={settings} />
+      <EbayFeeRate pct={settings.ebay_fee_pct} member={crosslist} />
       {crosslist && <BacklogImport mileageRateCents={settings.mileage_rate_cents} />}
       {crosslist ? (
         <MarketplacesSettings

@@ -11,6 +11,7 @@ import { ShippingEstimate } from "@/components/shipping-estimate"
 import { addDays, dateInputToIso, saleDateProblem, toDateInput } from "@/lib/dates"
 import { centsToInput, formatCents, formatPct, toCents } from "@/lib/money"
 import { calcSale, feeFor, feeLabel, presetFor } from "@/lib/profit"
+import { useFeeRates } from "@/components/fee-rates"
 import type { Item, Platform } from "@/lib/types"
 import { marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
 import { cn } from "@/lib/utils"
@@ -147,9 +148,10 @@ export function EntryForm(props: Props) {
     if (props.variant === "create") props.onModeChange?.(m)
   }
 
-  const preset = presetFor(platform)
+  const rates = useFeeRates()
+  const preset = presetFor(platform, rates)
   const revenueCents = toCents(price) * Math.max(1, qty) + toCents(buyerShip)
-  const fee = savedFee ?? (platform === "custom" ? customFee(customPct, customFixed) : feeFor(platform, revenueCents))
+  const fee = savedFee ?? (platform === "custom" ? customFee(customPct, customFixed) : feeFor(platform, revenueCents, rates))
   const feePct = fee.pct
   const feeFixed = fee.fixedCents
   const costCents = toCents(cost)

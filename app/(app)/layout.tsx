@@ -3,6 +3,7 @@ import { BottomNav } from "@/components/bottom-nav"
 import { AutoSync } from "@/components/crosslist/auto-sync"
 import { ExtensionBridge } from "@/components/crosslist/extension-bridge"
 import { EntryProvider } from "@/components/entry/entry-provider"
+import { FeeRatesProvider } from "@/components/fee-rates"
 import { MembershipBanner } from "@/components/membership-banner"
 import { TaxBracketOnboarding } from "@/components/tax-bracket-onboarding"
 import { isMember, requireUser } from "@/lib/supabase/server"
@@ -18,6 +19,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   ])
 
   return (
+    <FeeRatesProvider rates={{ ebayPct: settings.ebay_fee_pct }}>
     <EntryProvider defaultReturnDays={settings.default_return_days} crosslist={crosslist}>
       <div className="mx-auto flex min-h-dvh max-w-lg flex-col gap-5 px-4 pb-32">
         <AppHeader />
@@ -30,5 +32,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       {crosslist && <ExtensionBridge />}
       <BottomNav inventoryCount={inv.count ?? 0} expenseCount={exp.count ?? 0} />
     </EntryProvider>
+    </FeeRatesProvider>
   )
 }

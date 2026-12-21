@@ -10,16 +10,18 @@ import { aiDraftListing } from "@/app/(app)/actions/ai"
 import { markListingSynced, retryListingSync } from "@/app/(app)/actions/edit"
 import {
   delistEverywhere, ebayCategories, ebayCategoryDetails, endListing, forgetListing, getEbayStatus,
-  markAssistedListed, promoteEbayListing, publishEbay, saveListingDetails, type EbayStatus,
+  markAssistedListed, promoteEbayListing, publishEbay, saveListingDetails, setListingPrice, setSitePrice, type EbayStatus,
 } from "@/app/(app)/actions/crosslist"
+import { useFeeRates } from "@/components/fee-rates"
+import { calcSale, feeFor } from "@/lib/profit"
 import { readSheetStore, writeSheetStore } from "@/components/entry/sheet-storage"
-import { FieldLabel, MoneyInput, NativeSelect, TextInput, Toggle, WeightInput } from "@/components/fields"
+import { DimsInput, FieldLabel, MoneyInput, NativeSelect, TextInput, Toggle, WeightInput } from "@/components/fields"
 import type { Aspect, CategorySuggestion, ConditionOption } from "@/lib/marketplaces/ebay/adapter"
-import { AD_RATE_MAX, AD_RATE_MIN, defaultConditionId, normalizeAdRate, packedWeightOz } from "@/lib/marketplaces/ebay/mapping"
+import { AD_RATE_MAX, AD_RATE_MIN, defaultConditionId, normalizeAdRate, packedDims, packedWeightOz } from "@/lib/marketplaces/ebay/mapping"
 import { ITEM_CONDITIONS, MARKETPLACES, type ItemCondition, type Marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
 import { EbayLink } from "@/components/crosslist/ebay-link"
 import { ExtensionHelp } from "@/components/crosslist/extension-help"
-import { copy, listingText, useListingPhotos, type Draft } from "@/components/crosslist/listing-copy"
+import { copy, listingText, packageText, useListingPhotos, type Draft } from "@/components/crosslist/listing-copy"
 import { PhoneKit } from "@/components/crosslist/phone-kit"
 import { delistWithExtension, editWithExtension, extensionCanEdit, listWithExtension, useExtension } from "@/lib/extension"
 import { centsToInput, formatCents, toCents } from "@/lib/money"
@@ -408,6 +410,7 @@ function LiveActions({ listing, m, title, photoUrls = [] }: { listing: Listing; 
   if (isUnconfirmed(listing)) return <ConfirmListing listing={listing} m={m} />
   return (
     <div className="grid grid-cols-2 gap-2">
+      <ListingPrice listing={listing} m={m} />
       <SyncNotice listing={listing} m={m} url={url} title={title} photoUrls={photoUrls} />
       <a href={url} target="_blank" rel="noopener noreferrer" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border font-semibold">
         View <ExternalLink className="size-4" />
@@ -431,6 +434,41 @@ function LiveActions({ listing, m, title, photoUrls = [] }: { listing: Listing; 
           Not actually listed? Remove
         </button>
       )}
+    </div>
+  )
+}
+
+/** One live listing's own price (row 335): eBay is revised, other sites get an "Update" to-do. */
+function ListingPrice({ listing, m }: { listing: Listing; m: Marketplace }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(centsToInput(listing.price_cents))
+  const [pending, run] = useRun()
+  if (!editing)
+    return (
+      <p className="col-span-2 flex items-center justify-between gap-2 text-sm">
+        <span>Price on {m.short}: <b className="font-mono">{listing.price_cents ? formatCents(listing.price_cents) : "not set"}</b></span>
+        <button type="button" onClick={() => { setValue(centsToInput(listing.price_cents)); setEditing(true) }} className="text-xs font-semibold text-muted-foreground underline">
+          Change
+        </button>
+      </p>
+    )
+  const cents = toCents(value)
+  return (
+    <div className="col-span-2 flex flex-col gap-1">
+      <FieldLabel htmlFor={`price-${listing.id}`} className="mb-0">New price on {m.short}</FieldLabel>
+      <div className="flex gap-2">
+        <MoneyInput id={`price-${listing.id}`} value={value} onChange={setValue} className="flex-1" />
+        <button
+          type="button" disabled={pending || !cents || cents === listing.price_cents}
+          onClick={() => run(() => setListingPrice(listing.id, cents), m.mode === "api" ? `${m.short} price changed` : `Saved. Now update it on ${m.short}`, () => setEditing(false))}
+          className="flex h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-ink px-4 font-bold text-white disabled:opacity-40"
+        >
+          {pending && <Loader2 className="size-4 animate-spin" />} Save
+        </button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Only {m.short} changes. {m.mode === "api" ? "eBay is updated now." : `FlipLedger can't reach ${m.short}, so you'll get a reminder to change it there.`}
+      </p>
     </div>
   )
 }
@@ -530,15 +568,91 @@ function AssistedRow({
   const setOpen = phone ? phone.setOpen : setOpenHere
   const live = listing && ["active", "delist_pending", "error"].includes(listing.status)
   const missing = item.status === "inventory" ? missingFor(item, draft) : undefined
+  // This site's own price, if the seller set one (row 335); else the list price.
+  const [own, setOwn] = useState(() => centsToInput(item.site_prices?.[m.id] ?? null))
+  const price = own.trim() ? own : draft.price
+  const kit = { item, m, draft: { ...draft, price }, saveDraft, hints }
   return (
     <RowShell m={m} status={statusChip(listing, missing)} open={open} onToggle={() => setOpen(!open)} follow={phone?.visible}>
       {!listing && missing && missing.length > 0 && <StillNeeded missing={missing} />}
-      {live ? <LiveActions listing={listing} m={m} title={item.title ?? ""} photoUrls={item.photo_urls} /> : item.status !== "inventory" ? null : phone ? (
-        <PhoneKit item={item} m={m} draft={draft} saveDraft={saveDraft} hints={hints} onListed={phone.onListed} />
-      ) : (
-        <ListingKit item={item} m={m} draft={draft} saveDraft={saveDraft} hints={hints} />
+      {live ? <LiveActions listing={listing} m={m} title={item.title ?? ""} photoUrls={item.photo_urls} /> : item.status !== "inventory" ? null : (
+        <>
+          <SitePrice item={item} m={m} value={own} onChange={setOwn} listPrice={draft.price} />
+          <PackageLine item={item} />
+          {phone ? <PhoneKit {...kit} onListed={phone.onListed} /> : <ListingKit {...kit} />}
+        </>
       )}
     </RowShell>
+  )
+}
+
+/**
+ * "Price on Posh": this site's own price before it's listed (row 335). Empty follows the list price.
+ * Saved when the box loses focus; shows what's left after the site's fee.
+ */
+function SitePrice({
+  item, m, value, onChange, listPrice,
+}: { item: Item; m: Marketplace; value: string; onChange: (v: string) => void; listPrice: string }) {
+  const rates = useFeeRates()
+  const [saved, setSaved] = useState(item.site_prices?.[m.id] ?? null)
+  const cents = value.trim() ? toCents(value) : null
+  const effective = cents ?? (listPrice ? toCents(listPrice) : 0)
+  const siteFee = feeFor(m.feePreset, effective, rates)
+  const fee = calcSale({ costCents: 0, salePriceCents: effective, quantity: 1, feePct: siteFee.pct, feeFixedCents: siteFee.fixedCents }).fees
+
+  async function save() {
+    const next = cents === toCents(listPrice) ? null : cents
+    if (next === saved) return
+    const res = await setSitePrice(item.id, m.id, next)
+    if (!res.ok) return void toast.error(res.error)
+    setSaved(next)
+    if (next == null) onChange("")
+    toast.success(next == null ? `${m.short} uses your list price` : `${m.short} price saved`)
+  }
+
+  return (
+    <div>
+      <FieldLabel htmlFor={`site-price-${m.id}`}>Price on {m.short}</FieldLabel>
+      <div className="flex gap-2">
+        <div className="flex-1" onBlur={save}>
+          <MoneyInput id={`site-price-${m.id}`} value={value} onChange={onChange} placeholder={listPrice ? (toCents(listPrice) / 100).toFixed(2) : "0.00"} />
+        </div>
+        {value.trim() && (
+          <button
+            type="button"
+            // Keeps focus in the box, so its save-on-blur doesn't race this clear.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => { onChange(""); void setSitePrice(item.id, m.id, null).then((r) => r.ok && setSaved(null)) }}
+            className="h-12 shrink-0 rounded-2xl border px-3 text-sm font-semibold"
+          >
+            Use list price
+          </button>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {value.trim() ? `Only on ${m.short}. ` : `Empty = your list price${listPrice ? ` (${formatCents(toCents(listPrice))})` : ""}. `}
+        {effective > 0 &&
+          (m.id === "facebook"
+            ? "No fee for local pickup; shipped orders pay 10%."
+            : fee > 0
+              ? `After ${m.short}'s fee (about ${formatCents(fee)}) you'd get ${formatCents(effective - fee)}.`
+              : `${m.short} takes no selling fee.`)}
+      </p>
+    </div>
+  )
+}
+
+/** The packed parcel from the item's last eBay listing (row 334), for sites that ask for it. */
+function PackageLine({ item }: { item: Item }) {
+  const text = packageText(item)
+  if (!text) return null
+  return (
+    <p className="flex items-center justify-between gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm">
+      <span><span className="text-muted-foreground">Packed:</span> <b>{text}</b></span>
+      <button type="button" onClick={() => copy(text, "package size")} className="flex shrink-0 items-center gap-1 text-xs font-semibold text-muted-foreground">
+        <Copy className="size-3.5" /> Copy
+      </button>
+    </p>
   )
 }
 
@@ -781,9 +895,15 @@ function EbayPublish({
   const [conditionRequired, setConditionRequired] = useState(true)
   const [conditionId, setConditionId] = useState("")
   const [values, setValues] = useState<Record<string, string>>({})
-  const [price, setPrice] = useState(draft.price)
-  const [lb, setLb] = useState("")
-  const [oz, setOz] = useState("")
+  const [price, setPrice] = useState(() => (item.site_prices?.ebay != null ? centsToInput(item.site_prices.ebay) : draft.price))
+  // The parcel from the item's last eBay listing, if any (row 334).
+  const savedOz = item.package_weight_oz == null ? null : Number(item.package_weight_oz)
+  const [lb, setLb] = useState(savedOz && savedOz >= 16 ? String(Math.floor(savedOz / 16)) : "")
+  const [oz, setOz] = useState(savedOz ? String(Math.round((savedOz % 16) * 10) / 10 || "") : "")
+  const [box, setBox] = useState<[string, string, string]>(() =>
+    [item.package_length_in, item.package_width_in, item.package_height_in].map((n) => (n == null ? "" : String(Number(n)))) as [string, string, string],
+  )
+  const dims = packedDims(...box)
   // From the seller's shipping policy, or from eBay refusing the listing over its weight (25020).
   const [weightRequired, setWeightRequired] = useState(false)
   const [busy, startBusy] = useTransition()
@@ -849,6 +969,7 @@ function EbayPublish({
     ...(aspects?.filter((a) => a.required && !values[a.name]?.trim()).map((a) => a.name) ?? []),
     toCents(price) < 99 && "Price (at least $0.99)",
     Number.isNaN(weightOz) ? "Packed weight (check the numbers)" : weightRequired && weightOz == null && "Packed weight",
+    dims === "invalid" && "Box size (all three sides, in inches)",
     promoting && parseRate(adRate) == null && `Ad rate (${AD_RATE_MIN}–${AD_RATE_MAX}%)`,
   ].filter((x): x is string => !!x)
 
@@ -865,6 +986,7 @@ function EbayPublish({
         ),
         adRate: promoting ? parseRate(adRate) : null,
         weightOz,
+        dims: dims === "invalid" ? null : dims,
       })
       if (!res.ok) {
         if (res.weightRefused) setWeightRequired(true)
@@ -949,18 +1071,34 @@ function EbayPublish({
         </div>
       )}
 
-      <div>
+      <div
+        onBlur={() => {
+          // Kept as eBay's own price until it's listed (row 335); the list price stays as it is.
+          const cents = toCents(price)
+          if (cents && cents !== (item.site_prices?.ebay ?? null) && !(item.site_prices?.ebay == null && cents === toCents(draft.price)))
+            void setSitePrice(item.id, "ebay", cents)
+        }}
+      >
         <FieldLabel>eBay price<span className="text-loss"> *</span></FieldLabel>
         <MoneyInput value={price} onChange={setPrice} />
+        <p className="mt-1 text-xs text-muted-foreground">Only on eBay. Your list price and the other sites don&apos;t change.</p>
       </div>
       {aspects && (
-        <div>
-          <FieldLabel htmlFor="ebay-weight">Packed weight{weightRequired && <span className="text-loss"> *</span>}</FieldLabel>
-          <WeightInput id="ebay-weight" lb={lb} oz={oz} onLb={setLb} onOz={setOz} />
-          <p className="mt-1 text-xs text-muted-foreground">
+        <div className="flex flex-col gap-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <FieldLabel htmlFor="ebay-weight">Packed weight{weightRequired && <span className="text-loss"> *</span>}</FieldLabel>
+              <WeightInput id="ebay-weight" lb={lb} oz={oz} onLb={setLb} onOz={setOz} />
+            </div>
+            <div>
+              <FieldLabel htmlFor="ebay-box">Box size</FieldLabel>
+              <DimsInput id="ebay-box" value={box} onChange={setBox} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
             {weightRequired
-              ? "Item, box and packing together. Your eBay shipping policy charges by weight, so eBay needs it."
-              : "Optional. Item, box and packing together. eBay only needs it when your shipping price depends on weight."}
+              ? "Item, box and packing together. Your eBay shipping policy charges by weight, so eBay needs the weight; the box size helps it price shipping."
+              : "Optional. Item, box and packing together. eBay only needs them when your shipping price depends on weight and size."}
           </p>
         </div>
       )}

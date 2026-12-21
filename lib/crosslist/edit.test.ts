@@ -6,7 +6,7 @@ const revise = vi.fn()
 vi.mock("@/lib/marketplaces/ebay/revise", () => ({ reviseEbayListing: (...a: unknown[]) => revise(...a) }))
 
 const { LISTING_ENDED, ListingEndedError } = await import("@/lib/marketplaces/ebay/listing-status")
-const { mergeChanges, propagateToListings } = await import("./edit")
+const { forListing, mergeChanges, propagateToListings } = await import("./edit")
 
 const listing = (id: string, marketplace: string, extra: Partial<Listing> = {}) =>
   ({ id, item_id: "item-1", marketplace, status: "active", pending_changes: null, ...extra }) as Listing
@@ -83,5 +83,19 @@ describe("propagateToListings", () => {
 describe("mergeChanges", () => {
   it("keeps earlier pending changes and drops undefined", () => {
     expect(mergeChanges({ title: "Old", priceCents: 100 }, { priceCents: 200, description: undefined })).toEqual({ title: "Old", priceCents: 200 })
+  })
+})
+
+describe("forListing (row 335: a site's own price)", () => {
+  it("a listing priced like the old list price follows a new one", () => {
+    expect(forListing({ price_cents: 2500 }, { priceCents: 2800 }, 2500)).toEqual({ priceCents: 2800 })
+    expect(forListing({ price_cents: null }, { priceCents: 2800 }, 2500)).toEqual({ priceCents: 2800 })
+  })
+  it("a listing with its own price keeps it but still gets the other changes", () => {
+    expect(forListing({ price_cents: 3200 }, { priceCents: 2800, title: "New" }, 2500)).toEqual({ title: "New" })
+    expect(forListing({ price_cents: 3200 }, { priceCents: 2800 }, 2500)).toEqual({})
+  })
+  it("a price sent to one listing (reprice, Retry) always goes", () => {
+    expect(forListing({ price_cents: 3200 }, { priceCents: 2800 })).toEqual({ priceCents: 2800 })
   })
 })

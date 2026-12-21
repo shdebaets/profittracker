@@ -69,6 +69,28 @@ export function WeightInput({
   )
 }
 
+/** Box size in inches: length × width × height (row 334). */
+export function DimsInput({
+  value, onChange, id,
+}: { value: [string, string, string]; onChange: (v: [string, string, string]) => void; id?: string }) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {(["L", "W", "H"] as const).map((side, i) => (
+        <label key={side} className="flex h-12 items-center gap-1.5 rounded-2xl border bg-muted/60 px-3">
+          <span className="text-xs font-bold text-muted-foreground">{side}</span>
+          <input
+            id={i === 0 ? id : undefined} inputMode="decimal" placeholder="0" value={value[i]}
+            onChange={(e) => onChange(value.map((x, j) => (j === i ? e.target.value : x)) as [string, string, string])}
+            className="w-full min-w-0 bg-transparent font-mono font-semibold outline-none"
+            aria-label={["Length", "Width", "Height"][i] + " in inches"}
+          />
+          <span className="text-sm text-muted-foreground">in</span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
 /** className sizes the wrapper (e.g. width); the select always fills it. */
 export function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
   return (

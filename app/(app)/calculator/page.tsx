@@ -3,6 +3,7 @@
 import { Sparkles, TrendingUp, Truck } from "lucide-react"
 import { useState } from "react"
 import { PageTitle } from "@/components/app-header"
+import { useFeeRates } from "@/components/fee-rates"
 import { useEntry } from "@/components/entry/entry-provider"
 import { customFee, FeePresetGrid } from "@/components/fee-preset-grid"
 import { FieldLabel, MoneyInput, Stepper } from "@/components/fields"
@@ -57,7 +58,8 @@ export default function CalculatorPage() {
   const [customFixed, setCustomFixed] = useState("")
 
   const revenueCents = toCents(price) * Math.max(1, qty) + toCents(buyerShip)
-  const fee = platform === "custom" ? customFee(customPct, customFixed) : feeFor(platform, revenueCents)
+  const rates = useFeeRates()
+  const fee = platform === "custom" ? customFee(customPct, customFixed) : feeFor(platform, revenueCents, rates)
   const feePct = fee.pct
   const s = calcSale({
     costCents: toCents(cost),

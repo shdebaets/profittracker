@@ -30,19 +30,43 @@ export const FEE_PRESETS: FeePreset[] = [
 /** The presets offered for a new sale (old ones only show on sales saved with them). */
 export const PICKABLE_PRESETS = FEE_PRESETS.filter((p) => !p.legacy)
 
-export function presetFor(id: Platform | null | undefined): FeePreset {
-  return FEE_PRESETS.find((p) => p.id === id) ?? FEE_PRESETS[0]
+export type Fee = { pct: number; fixedCents: number }
+
+/** eBay's standard final value fee. Store subscribers pay less in most categories (row 332). */
+export const EBAY_STANDARD_PCT = 0.136
+
+/**
+ * The seller's own rates (Settings → eBay fee rate). Only eBay's percent so far; null/absent = the
+ * preset's rate. Applies to sales logged or imported by hand; synced eBay sales use eBay's real fee.
+ */
+export type FeeRates = { ebayPct?: number | null }
+
+/** The preset as this seller sees it: eBay's label shows their own rate. */
+export function presetFor(id: Platform | null | undefined, rates?: FeeRates): FeePreset {
+  const p = FEE_PRESETS.find((x) => x.id === id) ?? FEE_PRESETS[0]
+  if (p.id !== "ebay" || rates?.ebayPct == null || rates.ebayPct === p.pct) return p
+  return { ...p, pct: rates.ebayPct, label: `${+(rates.ebayPct * 100).toFixed(2)}% + $0.40 eBay`, hint: "Your rate, set in Settings" }
 }
 
-export type Fee = { pct: number; fixedCents: number }
+/**
+ * A saved sale's fee name: an eBay sale shows the rate it was charged ("12.7% + $0.40 eBay"), or
+ * "eBay's exact fee" when sync saved eBay's own fee as a flat amount.
+ */
+export function salePresetLabel(i: { platform: Platform | null; fee_pct: number; fee_fixed_cents?: number }): string {
+  if (i.platform === "ebay" && !Number(i.fee_pct) && Number(i.fee_fixed_cents) > 0) return "eBay's exact fee"
+  return presetFor(i.platform, i.platform === "ebay" && Number(i.fee_pct) > 0 ? { ebayPct: Number(i.fee_pct) } : undefined).label
+}
+
+/** The presets offered for a new sale, with the seller's own eBay rate. */
+export const pickablePresets = (rates?: FeeRates) => PICKABLE_PRESETS.map((p) => presetFor(p.id, rates))
 
 /**
  * The fee a preset charges on a sale of `revenueCents` (item price × quantity + buyer shipping),
  * with each site's tiers: eBay's per-order fee is $0.30 at $10 or less, Poshmark is a flat $2.95
  * under $15, Facebook shipped is never under $0.80. Saved on the sale as fee_pct + fee_fixed_cents.
  */
-export function feeFor(id: Platform | null | undefined, revenueCents: number): Fee {
-  const p = presetFor(id)
+export function feeFor(id: Platform | null | undefined, revenueCents: number, rates?: FeeRates): Fee {
+  const p = presetFor(id, rates)
   const rev = Math.max(0, revenueCents)
   switch (p.id) {
     case "ebay":

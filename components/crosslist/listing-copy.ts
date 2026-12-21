@@ -5,6 +5,8 @@ import { toast } from "sonner"
 import { installPlatform } from "@/lib/install"
 import { ITEM_CONDITIONS, type ItemCondition } from "@/lib/marketplaces/registry"
 import { isPhoneApp, shareInPhoneApp } from "@/lib/phone-app"
+import { dimsText, weightText } from "@/lib/marketplaces/ebay/mapping"
+import type { Item } from "@/lib/types"
 
 // What a seller needs to post an item by hand: the text to paste and the photos. Shared by the
 // computer layout (crosslist-panel.tsx) and the phone one (phone-kit.tsx).
@@ -26,6 +28,16 @@ export function listingText(d: Draft) {
     d.size && `Size: ${d.size}`,
   ].filter(Boolean)
   return [d.description.trim(), facts.join("\n")].filter(Boolean).join("\n\n")
+}
+
+/** "2 lb 4 oz · 12 × 9 × 4 in" from the item's saved parcel (row 334), or "" when there's none. */
+export function packageText(i: Pick<Item, "package_weight_oz" | "package_length_in" | "package_width_in" | "package_height_in">): string {
+  const oz = i.package_weight_oz == null ? null : Number(i.package_weight_oz)
+  const sides = [i.package_length_in, i.package_width_in, i.package_height_in].map((n) => (n == null ? null : Number(n)))
+  return [
+    oz ? weightText(oz) : "",
+    sides.every((n) => n) ? dimsText({ lengthIn: sides[0]!, widthIn: sides[1]!, heightIn: sides[2]! }) : "",
+  ].filter(Boolean).join(" · ")
 }
 
 /** Copies, and says so. False when there was nothing to copy or the browser refused. */
