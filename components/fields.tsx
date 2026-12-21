@@ -69,7 +69,7 @@ export function WeightInput({
   )
 }
 
-/** Box size in inches: length × width × height (row 334). */
+/** Box size in inches: length × width × height (row 334). The label says "inches", so the boxes leave room for the number. */
 export function DimsInput({
   value, onChange, id,
 }: { value: [string, string, string]; onChange: (v: [string, string, string]) => void; id?: string }) {
@@ -84,7 +84,6 @@ export function DimsInput({
             className="w-full min-w-0 bg-transparent font-mono font-semibold outline-none"
             aria-label={["Length", "Width", "Height"][i] + " in inches"}
           />
-          <span className="text-sm text-muted-foreground">in</span>
         </label>
       ))}
     </div>
