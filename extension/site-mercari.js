@@ -19,7 +19,8 @@
     isCreatePage: (path) => /^\/(us\/)?sell\/?$/.test(path),
     isAfterPublish: (path) => ITEM_PAGE.test(path) || /^\/(us\/)?(mypage\/listings|sell\/(complete|success))/.test(path),
     ready: () => D.findField(TITLE),
-    yourTurn: ["choose Shipping"],
+    // 0.14.0: shipping comes from FlipLedger's saved choice; left in todo when it's missing or not found.
+    yourTurn: [],
     publishHint: "click List",
     /** Buttons auto-publish clicks, in order; the last one posts the listing. */
     publish: { steps: [/^list( item| now)?$/i] },
@@ -46,6 +47,16 @@
       }
       const price = D.findField(["Price", "Listing price"])
       step(!!price && D.setValue(price, FL.wholeDollars(l.priceCents)), "Price")
+      const ship = FL.mercariShippingChoices(l.mercariShipping)
+      if (ship) {
+        const payer = D.chooseRadio(ship.payer) || (await D.chooseOption(["Who pays for shipping?", "Shipping paid by"], ship.payer))
+        const method = D.chooseRadio(ship.method) || (await D.chooseOption(["Shipping method", "How will you ship?"], ship.method))
+        if (l.packageWeightOz) {
+          const weight = D.findField(["Weight", "Package weight", "Weight (oz)"])
+          if (weight) D.setValue(weight, String(Math.max(1, Math.ceil(l.packageWeightOz))))
+        }
+        step(!!payer && !!method, payer && method ? `Shipping (${payer}, ${method})` : "Shipping")
+      } else todo.push("Shipping")
       return { done, todo }
     },
 

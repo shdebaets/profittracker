@@ -42,6 +42,9 @@ export type Item = {
   list_price_cents: number | null
   /** Price per marketplace before it's listed there, in cents (row 335); a site without one uses list_price_cents. */
   site_prices?: Partial<Record<MarketplaceId, number>> | null
+  /** What each marketplace needs on top of the shared details (row 232): category, Posh original price,
+   *  Mercari shipping. Read with readSiteFields (lib/crosslist/site-fields.ts). */
+  site_fields?: unknown
   /** The packed parcel from the last eBay listing (row 334): ounces and inches, null until given. */
   package_weight_oz?: number | null
   package_length_in?: number | null

@@ -69,6 +69,8 @@ async function startJob(msg, sender) {
     offerCents: msg.type === "OFFER" ? msg.offerCents : null,
     auto: msg.type === "DELIST" && msg.auto === true,
     autoPublish: msg.type === "LIST" && msg.autoPublish === true,
+    // 0.14.0: the desktop lister fills the site in a tab the seller doesn't switch to.
+    background: msg.type === "LIST" && msg.background === true,
     state: "opened",
     // IMPORT_SALES: sold-list pages still to read, and the item links found so far.
     pages: kind === "sales" ? site.sold.slice(1) : [],
@@ -79,8 +81,35 @@ async function startJob(msg, sender) {
   if (kind === "offer" && !(Number.isInteger(job.offerCents) && job.offerCents > 0)) throw new Error("No offer price")
   const target = job.kind === "list" ? site.create : job.kind === "import" ? site.manage : job.kind === "sales" ? site.sold[0] : job.url || site.manage
   // Import stays in front: Chrome doesn't render background tabs, so their lists never load more on scroll.
-  const tab = await chrome.tabs.create({ url: target, active: !job.auto })
+  const tab = await chrome.tabs.create({ url: target, active: !job.auto && !job.background })
   await saveJob(tab.id, job)
+}
+
+/** The tab running an app job, found by its job id (jobs are keyed by tab). */
+async function findJob(jobId) {
+  const all = await chrome.storage.session.get(null)
+  for (const [k, job] of Object.entries(all)) {
+    if (k.startsWith("job:") && job?.jobId === jobId) return { tabId: Number(k.slice(4)), job }
+  }
+  return null
+}
+
+/** STOP from the app: no auto-publish; the filled form waits in its tab for the seller. */
+async function stopJob(jobId) {
+  const found = await findJob(jobId)
+  if (!found) return { ok: false, error: "That listing's tab is closed" }
+  await saveJob(found.tabId, { ...found.job, autoPublish: false })
+  await chrome.tabs.sendMessage(found.tabId, { to: "runner", type: "STOP" }).catch(() => {})
+  return { ok: true }
+}
+
+/** SHOW_TAB from the app: bring the job's tab (and its window) to the front. */
+async function showJobTab(jobId) {
+  const found = await findJob(jobId)
+  if (!found) return { ok: false, error: "That listing's tab is closed" }
+  const tab = await chrome.tabs.update(found.tabId, { active: true })
+  if (tab?.windowId != null) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {})
+  return { ok: true }
 }
 
 /**
@@ -177,6 +206,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       await startComps(msg, sender)
       return { ok: true }
     }
+    if (msg?.from === "app" && msg.type === "STOP") return stopJob(msg.jobId)
+    if (msg?.from === "app" && msg.type === "SHOW_TAB") return showJobTab(msg.jobId)
     if (msg?.from === "app" && msg.type === "CHECK_SALES") {
       return { ok: true, results: await checkSales(msg.listings) }
     }
@@ -208,6 +239,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     if (!job) return { ok: false }
 
+    if (msg?.type === "PROGRESS") {
+      // 0.14.0: filling / countdown / publishing / needs_you, shown live on the desktop lister.
+      tellApp(job, { type: "PROGRESS", state: msg.state, seconds: msg.seconds ?? null, note: msg.note ?? null })
+      return { ok: true }
+    }
     if (msg?.type === "UPDATE") {
       await saveJob(tabId, { ...job, ...msg.patch })
       return { ok: true }
@@ -256,7 +292,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       else if (job.kind === "edit") tellApp(job, { type: "EDITED", listingId: job.listingId, itemId: job.itemId })
       else tellApp(job, { type: "DELISTED", listingId: job.listingId, itemId: job.itemId })
       await dropJob(tabId)
-      if (job.auto) chrome.tabs.remove(tabId).catch(() => {})
+      // A background listing the seller never looked at: once it's saved with its link, close its tab.
+      if (job.auto || (job.kind === "list" && job.background && msg.url)) chrome.tabs.remove(tabId).catch(() => {})
       return { ok: true }
     }
     if (msg?.type === "CANCEL") {

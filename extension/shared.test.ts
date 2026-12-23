@@ -13,6 +13,7 @@ type FLT = {
   categoryPath(m: string, g: { dept: string | null; kind: string | null }): string[][] | null
   categoryPaths(m: string, l: { title?: string; description?: string; categoryPaths?: Record<string, string[]> }): string[][][]
   siteTitle(m: string, l: { title: string; facebookTitle?: string }): string
+  mercariShippingChoices(s: unknown): { payer: string[]; method: string[] } | null
 }
 let FL: FLT
 
@@ -144,5 +145,17 @@ describe("extension shared helpers", () => {
     expect(FL.siteTitle("facebook", l)).toBe("Nike Air Max 90 sneakers")
     expect(FL.siteTitle("mercari", l)).toBe(l.title)
     expect(FL.siteTitle("facebook", { title: "Lamp" })).toBe("Lamp")
+  })
+
+  it("turns the saved Mercari shipping choice into option texts, or null when unset", () => {
+    expect(FL.mercariShippingChoices(null)).toBeNull()
+    expect(FL.mercariShippingChoices({ payer: "buyer" })).toBeNull()
+    expect(FL.mercariShippingChoices({ payer: "x", method: "own" })).toBeNull()
+    const buyer = FL.mercariShippingChoices({ payer: "buyer", method: "prepaid" })!
+    expect(buyer.payer[0]).toBe("Buyer")
+    expect(buyer.method[0]).toBe("Prepaid label")
+    const seller = FL.mercariShippingChoices({ payer: "seller", method: "own" })!
+    expect(seller.payer[0]).toBe("Seller")
+    expect(seller.method[0]).toBe("Ship on your own")
   })
 })

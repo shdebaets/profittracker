@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react"
 import { listenForHelper, sendToExtension } from "@/lib/extension-helper"
 import type { ImportCandidate } from "@/lib/import/plan"
+import type { JobProgress } from "@/lib/crosslist/list-jobs"
 import type { MarketplaceId } from "@/lib/marketplaces/registry"
 import type { MarketplaceSale } from "@/lib/sales/untracked"
 
@@ -20,10 +21,17 @@ export type ExtListing = {
   brand: string
   size: string
   photoUrls: string[]
-  /** The AI's category menu path per site (extension 0.11.0+ tries it before its own guess). */
-  categoryPaths?: { mercari?: string[]; poshmark?: string[] }
+  /** The category menu path per site: the seller's saved one, else the AI's (extension 0.11.0+ tries it
+   *  before its own guess; Facebook's from 0.14.0). */
+  categoryPaths?: { mercari?: string[]; poshmark?: string[]; facebook?: string[] }
   /** The AI's short Facebook title (0.11.0+). */
   facebookTitle?: string
+  /** Poshmark's "Original price" in cents (0.14.0+ fills it). */
+  originalPriceCents?: number
+  /** Mercari's shipping choice (0.14.0+ picks it). */
+  mercariShipping?: { payer: "buyer" | "seller"; method: "prepaid" | "own" }
+  /** Packed weight in ounces, for Mercari's prepaid label (0.14.0+). */
+  packageWeightOz?: number
 }
 
 export type ExtResult =
@@ -68,11 +76,44 @@ export function useExtension() {
   }
 }
 
-export function listWithExtension(marketplace: MarketplaceId, listing: ExtListing) {
+/**
+ * Fill a listing on a site. With `background` (the desktop lister, extension 0.14.0+) the site's tab
+ * opens without taking focus; it still only publishes by itself when this computer turned on
+ * "Publish automatically". Returns the job id, for its progress and for Stop / Show the tab.
+ */
+export function listWithExtension(marketplace: MarketplaceId, listing: ExtListing, opts: { background?: boolean } = {}) {
   const jobId = crypto.randomUUID()
   pendingJobs.set(jobId, { priceCents: listing.priceCents })
   const autoPublish = autoPublishEnabled() && extensionAtLeast(5)
-  sendToExtension({ type: "LIST", jobId, marketplace, listing, autoPublish })
+  const background = !!opts.background && extensionCanBackground()
+  sendToExtension({ type: "LIST", jobId, marketplace, listing, autoPublish, background })
+  return jobId
+}
+
+/** Background tabs, progress, Stop and Show the tab arrived in extension 0.14.0. */
+export const extensionCanBackground = () => extensionAtLeast(14)
+
+/** Stop a listing job: no auto-publish; the filled form waits in its tab for the seller. */
+export const stopExtensionJob = (jobId: string) => sendToExtension({ type: "STOP", jobId })
+
+/** Bring a job's tab to the front. */
+export const showExtensionTab = (jobId: string) => sendToExtension({ type: "SHOW_TAB", jobId })
+
+/** Progress of a listing job (0.14.0+): filling, the auto-publish countdown, publishing, or needs the seller. */
+export function onExtensionProgress(handler: (jobId: string, p: JobProgress) => void) {
+  const onMsg = (e: MessageEvent) => {
+    if (e.source !== window || e.origin !== location.origin) return
+    const d = e.data
+    if (d?.source !== EXT_SOURCE || d.type !== "PROGRESS" || typeof d.jobId !== "string") return
+    if (!["filling", "countdown", "publishing", "needs_you"].includes(d.state)) return
+    handler(d.jobId, {
+      state: d.state,
+      seconds: typeof d.seconds === "number" ? d.seconds : undefined,
+      note: typeof d.note === "string" ? d.note.slice(0, 300) : undefined,
+    })
+  }
+  window.addEventListener("message", onMsg)
+  return () => window.removeEventListener("message", onMsg)
 }
 
 export function delistWithExtension(

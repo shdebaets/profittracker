@@ -25,6 +25,7 @@ import { HISTORY_BATCH } from "@/lib/marketplaces/ebay/history"
 import { planEbayHistoryFor, recordUntrackedLine, syncEbaySales } from "@/lib/marketplaces/ebay/sync"
 import { checkPoshmarkListings } from "@/lib/marketplaces/assisted-sync"
 import { marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
+import { allowedKeys, mergeSiteFields, siteFieldsPatch, type SiteFieldsPatch } from "@/lib/crosslist/site-fields"
 import { photoLink } from "@/lib/photo-links"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { allRows } from "@/lib/supabase/all-rows"
@@ -102,6 +103,28 @@ export async function setSitePrice(itemId: string, site: string, priceCents: num
     if (cents == null || cents === item.list_price_cents) delete prices[m]
     else prices[m] = cents
     const { error: upErr } = await supabase.from("items").update({ site_prices: prices }).eq("id", id)
+    if (upErr) throw upErr
+    return done()
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+/**
+ * Save what one marketplace needs on top of the shared details (row 232): its category, Poshmark's
+ * original price, Mercari's shipping. A key set to null is removed.
+ */
+export async function setSiteFields(itemId: string, site: string, patch: SiteFieldsPatch): Promise<ActionResult> {
+  try {
+    const id = z.uuid().parse(itemId)
+    const m = siteId.parse(site)
+    const p = siteFieldsPatch.parse(patch)
+    const bad = (Object.keys(p) as (keyof SiteFieldsPatch)[]).find((k) => !allowedKeys(m).includes(k))
+    if (bad) throw new UserError(`${marketplace(m).label} doesn't use that field.`)
+    const { supabase } = await requireMember()
+    const { data: item, error } = await supabase.from("items").select("site_fields").eq("id", id).single()
+    if (error) throw error
+    const { error: upErr } = await supabase.from("items").update({ site_fields: mergeSiteFields(item.site_fields, m, p) }).eq("id", id)
     if (upErr) throw upErr
     return done()
   } catch (e) {

@@ -16,7 +16,8 @@
     isCreatePage: (path) => path.startsWith("/create-listing"),
     isAfterPublish: (path) => /^\/(listing|closet)\//.test(path),
     ready: () => D.findField(TITLE),
-    yourTurn: ["enter Original Price"],
+    // 0.14.0: Original Price comes from FlipLedger ("Original price on Posh"); left in todo when it is missing.
+    yourTurn: [],
     publishHint: "click Next and List This Item",
     /** Buttons auto-publish clicks, in order; the last one posts the listing. */
     publish: { steps: [/^next$/i, /^list( this)? item$/i] },
@@ -38,6 +39,10 @@
       await D.pickCategory("poshmark", "Category", l, done, todo)
       const price = D.findField(["Listing Price"])
       step(!!price && D.setValue(price, FL.wholeDollars(l.priceCents)), "Listing Price")
+      if (l.originalPriceCents) {
+        const original = D.findField(["Original Price", "Original price"])
+        step(!!original && D.setValue(original, FL.wholeDollars(l.originalPriceCents)), "Original Price")
+      } else todo.push("Original Price")
       const choices = FL.conditionChoices("poshmark", l.condition)
       if (choices.length) {
         const picked = (await D.chooseOption("Condition", choices)) || D.chooseRadio(choices)
