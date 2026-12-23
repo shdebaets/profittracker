@@ -31,7 +31,7 @@ export function Dashboard({
   const toShip = items.filter(isToShip).length
   const overhead = expenseTotals(expenses, range).total + subscriptionCost(subs, range)
   const afterOverhead = s.net - overhead
-  // Revenue splits into cost of goods, fees + label costs, and profit.
+  // Revenue splits into cost of goods, fees + label + ad costs, and profit.
   const costsOther = s.revenue - s.cogSold - s.net
   const share = (c: number) => (s.revenue > 0 ? Math.max(0, c) / s.revenue : 0)
   const pctLabel = (c: number) => `${Math.round(share(c) * 100)}%`
@@ -137,7 +137,7 @@ export function Dashboard({
         {costsOther > 0 && (
           <p className="mt-2 flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
             <span className="size-2 rounded-full bg-muted-foreground/35" />
-            Fees & shipping: {formatCents(costsOther)} ({pctLabel(costsOther)})
+            {s.ads > 0 ? "Fees, shipping & ads" : "Fees & shipping"}: {formatCents(costsOther)} ({pctLabel(costsOther)})
           </p>
         )}
         <p className="mt-3 flex justify-between border-t pt-3 text-sm">

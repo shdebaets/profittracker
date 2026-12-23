@@ -117,6 +117,8 @@ export type PlatformTotals = {
   cancelled: number
   fees: number
   labels: number
+  /** Ad / promotion costs on these sales (row 355). */
+  ads: number
   cogs: number
   net: number
 }
@@ -156,7 +158,7 @@ export type YearReport = {
 }
 
 function emptyTotals(): Omit<PlatformTotals, "platform"> {
-  return { sales: 0, gross: 0, shippingCollected: 0, salesTax: 0, refunds: 0, cancelled: 0, fees: 0, labels: 0, cogs: 0, net: 0 }
+  return { sales: 0, gross: 0, shippingCollected: 0, salesTax: 0, refunds: 0, cancelled: 0, fees: 0, labels: 0, ads: 0, cogs: 0, net: 0 }
 }
 
 /** Range filter: [from, to) in local time. */
@@ -197,6 +199,7 @@ export function periodReport(
       t.refunds += i.refund_cents ?? 0
       t.fees += s.fees
       t.labels += s.shipping
+      t.ads += s.ads
       t.cogs += s.cog
       t.net += s.net
     }
@@ -348,6 +351,7 @@ export type ReconcileRow = {
   cancelled: number
   fees: number
   labels: number
+  ads: number
   cogs: number
   net: number
 }
@@ -377,6 +381,7 @@ export function reconcile(report: Omit<YearReport, "year">, forms: Partial<Recor
         cancelled: t.cancelled,
         fees: t.fees,
         labels: t.labels,
+        ads: t.ads,
         cogs: t.cogs,
         net: t.net,
       }
@@ -414,6 +419,7 @@ export function gapBreakdown(report: Omit<YearReport, "year">, rows: ReconcileRo
   })
   minus("Platform fees", report.totals.fees)
   minus("Shipping labels", report.totals.labels)
+  minus("Ad / promotion costs", report.totals.ads)
   minus("Cost of goods sold", report.totals.cogs)
   minus("Mileage", report.mileageCents)
   minus("Expenses", report.expenseCents)
@@ -436,6 +442,7 @@ export function scheduleC(r: YearReport): ScheduleCLine[] {
     else otherExpenseLines.set(key, { line, label, cents })
   }
   add("9", "Car and truck expenses (standard mileage)", r.mileageCents)
+  add("8", "Advertising (promoted listings, ad costs)", r.totals.ads)
   add("10", "Commissions and fees (marketplace fees)", r.totals.fees)
   for (const [cat, cents] of Object.entries(r.expensesByCategory)) {
     const m = SCHEDULE_C_EXPENSE_LINES[cat] ?? SCHEDULE_C_EXPENSE_LINES.Other

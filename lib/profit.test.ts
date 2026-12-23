@@ -196,3 +196,27 @@ describe("feeFor (fee tiers, row 119)", () => {
     expect(feeLabel({ pct: 0, fixedCents: 0 })).toBe("no fee")
   })
 })
+
+describe("ad / promotion cost (row 355)", () => {
+  it("comes off net, kept apart from fees", () => {
+    const without = calcSale({ costCents: 1000, salePriceCents: 5000, quantity: 1, feePct: 0.136, feeFixedCents: 40 })
+    const withAd = calcSale({ costCents: 1000, salePriceCents: 5000, quantity: 1, feePct: 0.136, feeFixedCents: 40, adCostCents: 350 })
+    expect(withAd.ads).toBe(350)
+    expect(withAd.fees).toBe(without.fees)
+    expect(withAd.net).toBe(without.net - 350)
+    expect(without.ads).toBe(0)
+  })
+
+  it("summarize adds sales' ad costs and takes them off net", () => {
+    const now = new Date("2026-09-25T12:00:00")
+    const s = summarize([{ ...base, ad_cost_cents: 250 }, { ...base, id: "y" }], "all", now)
+    expect(s.ads).toBe(250)
+    expect(s.net).toBe(4000 * 2 - 250)
+  })
+
+  it("rows saved before the column (undefined) count as no ad cost", () => {
+    const old = { ...base } as Item
+    delete (old as Partial<Item>).ad_cost_cents
+    expect(summarize([old], "all").net).toBe(4000)
+  })
+})

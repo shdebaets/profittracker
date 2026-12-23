@@ -16,7 +16,7 @@ export type LotStats = {
   units: number
   unitsSold: number
   unitsLeft: number
-  /** Money back from sales after fees and shipping labels (before the lot's cost). */
+  /** Money back from sales after fees, shipping labels and ad costs (before the lot's cost). */
   returned: number
   /** returned − what the whole lot cost. */
   profit: number
@@ -33,7 +33,7 @@ export function lotStats(haul: Haul, items: Item[]): LotStats {
     if (i.status === "sold") {
       const s = itemSale(i)
       unitsSold += i.quantity
-      returned += s.revenue - s.fees - s.shipping
+      returned += s.revenue - s.fees - s.shipping - s.ads
     } else if (i.status === "inventory") {
       unitsLeft += i.quantity
       stockCost += i.cost_cents * i.quantity

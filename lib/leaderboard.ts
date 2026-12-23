@@ -11,7 +11,7 @@ export const monthOf = (d: Date): Month => ({ year: d.getUTCFullYear(), month: d
 
 export type MonthTotals = { profit: number; itemsSold: number; miles: number }
 
-export function monthTotals(items: Pick<Item, "status" | "sold_at" | "quantity" | "sale_price_cents" | "buyer_shipping_cents" | "label_cost_cents" | "fee_pct" | "fee_fixed_cents" | "cost_cents">[], trips: Pick<Expense, "kind" | "spent_at" | "miles">[], m: Month): MonthTotals {
+export function monthTotals(items: Pick<Item, "status" | "sold_at" | "quantity" | "sale_price_cents" | "buyer_shipping_cents" | "label_cost_cents" | "ad_cost_cents" | "fee_pct" | "fee_fixed_cents" | "cost_cents">[], trips: Pick<Expense, "kind" | "spent_at" | "miles">[], m: Month): MonthTotals {
   const { from, to } = monthRange(m)
   const inMonth = (iso: string | null) => !!iso && new Date(iso) >= from && new Date(iso) < to
   let profit = 0, itemsSold = 0, miles = 0

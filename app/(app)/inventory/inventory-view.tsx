@@ -144,6 +144,7 @@ export function InventoryView({
           revenue: s ? dollars(s.revenue) : "",
           fees: s ? dollars(s.fees) : "",
           label_cost: s ? dollars(s.shipping) : "",
+          ad_cost: s ? dollars(s.ads) : "",
           net_profit: s ? dollars(s.net) : "",
           return_deadline: i.return_deadline ?? "",
           link: i.link_url ?? "",

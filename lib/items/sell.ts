@@ -8,6 +8,8 @@ export type SaleColumns = {
   sale_price_cents: number
   buyer_shipping_cents: number
   label_cost_cents: number
+  /** Ad / promotion cost (row 355); a split row otherwise starts at 0. */
+  ad_cost_cents?: number
   fee_pct: number
   fee_fixed_cents: number
   platform: Platform

@@ -226,3 +226,21 @@ describe("bracketFromIncome (2026 IRS tables)", () => {
     }
   })
 })
+
+describe("ad / promotion costs on taxes (row 355)", () => {
+  const r = yearReport([item({ sale_price_cents: 5000, cost_cents: 1000, ad_cost_cents: 400 })], [], [], 2026, now)
+  it("totals them and takes them off profit", () => {
+    expect(r.totals.ads).toBe(400)
+    expect(r.totals.net).toBe(5000 - 1000 - 400)
+  })
+  it("puts them on Schedule C line 8 (Advertising)", () => {
+    const lines = scheduleC(r)
+    expect(lines.find((l) => l.line === "8")!.cents).toBe(400)
+    expect(lines.find((l) => l.line === "31")!.cents).toBe(5000 - 1000 - 400)
+  })
+  it("shows them as a step from 1099-K gross to profit", () => {
+    const steps = gapBreakdown(r, reconcile(r, {}))
+    expect(steps.find((s) => s.label === "Ad / promotion costs")!.cents).toBe(400)
+    expect(steps.at(-1)!.cents).toBe(r.netProfit)
+  })
+})
