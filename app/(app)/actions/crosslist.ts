@@ -5,6 +5,8 @@ import { connectEbayAccount } from "@/lib/marketplaces/ebay/connect"
 import { propagateToListings, type ListingChanges } from "@/lib/crosslist/edit"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
+import { after } from "next/server"
+import { notifySale } from "@/lib/discord/sale-post-notify"
 import { z } from "zod"
 import { applySaleChecks, type SaleCheckOutcome } from "@/lib/crosslist/assisted-sales"
 import { takeDown } from "@/lib/crosslist/engine"
@@ -307,7 +309,9 @@ export async function applyExtensionSaleChecks(input: unknown): Promise<Result<S
   try {
     const checks = saleChecksSchema.parse(input)
     const { supabase } = await requireMember()
-    const out = await applySaleChecks(saleCheckStore(supabase, createAdminClient()), adapters, checks)
+    const { soldItemIds = [], ...out } = await applySaleChecks(saleCheckStore(supabase, createAdminClient()), adapters, checks)
+    // Opt-in Discord posts, after the response; they can't fail the sale.
+    if (soldItemIds.length) after(async () => { for (const id of soldItemIds) await notifySale(id, "sync") })
     if (out.sales.length || out.delisted) revalidatePath("/", "layout")
     return { ok: true, data: out }
   } catch (e) {

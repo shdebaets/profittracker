@@ -26,6 +26,7 @@ export type SaleCheckOutcome = {
   delisted: number
   /** Listings whose pages were read (server Poshmark check). */ checked?: number
   /** Row 258: sales of items listed elsewhere too, for a push (when some are left to take down) and its log line. */ alerts?: DelistAlert[]
+  /** The sold rows these sales made, for the opt-in Discord post. */ soldItemIds?: string[]
 }
 
 export async function applySaleChecks(
@@ -34,7 +35,7 @@ export async function applySaleChecks(
   checks: SaleCheck[],
   now = new Date(),
 ): Promise<SaleCheckOutcome> {
-  const out: SaleCheckOutcome = { sales: [], delisted: 0, alerts: [] }
+  const out: SaleCheckOutcome = { sales: [], delisted: 0, alerts: [], soldItemIds: [] }
   for (const c of checks) {
     const l = await store.listing(c.listingId)
     if (!l || !marketplace(l.marketplace).saleCheck) continue
@@ -72,6 +73,7 @@ export async function applySaleChecks(
       })
       await store.updateListing(l.id, { status: "sold" })
       out.sales.push(l.marketplace)
+      out.soldItemIds!.push(outcome.soldItemId ?? l.item_id)
       if (outcome.ended.length || outcome.needsDelist.length || outcome.failed.length) {
         out.alerts!.push({ userId: l.user_id, itemId: l.item_id, soldOn: l.marketplace, outcome: { ended: outcome.ended, needsDelist: outcome.needsDelist, failed: outcome.failed } })
       }
