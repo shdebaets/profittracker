@@ -146,7 +146,7 @@
 
   const FL = {
     // The manifest's version, so the app's feature checks (extensionAtLeast) see the real one.
-    VERSION: (typeof chrome !== "undefined" && chrome.runtime?.getManifest?.().version) || "0.13.0",
+    VERSION: (typeof chrome !== "undefined" && chrome.runtime?.getManifest?.().version) || "0.14.0",
     /** Marketplaces this extension can drive. */
     MARKETPLACES: ["facebook", "poshmark", "mercari"],
     APP_SOURCE: "flipledger-app",
@@ -279,6 +279,22 @@
         }
       }
       return null
+    },
+
+    /**
+     * 0.14.0: the seller's saved Mercari shipping choice → option texts to try, best first.
+     * Mercari's wording is a best guess (untested on the real site), so each has fallbacks.
+     * Returns null when nothing was saved, so the seller picks shipping themselves.
+     */
+    mercariShippingChoices(shipping) {
+      if (!shipping || !["buyer", "seller"].includes(shipping.payer) || !["prepaid", "own"].includes(shipping.method)) return null
+      return {
+        payer: shipping.payer === "buyer" ? ["Buyer", "The buyer", "Buyer pays"] : ["Seller", "I'll pay", "I will pay", "Seller pays"],
+        method:
+          shipping.method === "prepaid"
+            ? ["Prepaid label", "Mercari prepaid label", "Ship with Mercari", "Mercari label"]
+            : ["Ship on your own", "Ship on my own", "I'll ship on my own"],
+      }
     },
 
     /** Price in whole dollars, as Facebook, Poshmark and Mercari expect ("45", "12.5" → "13"). */

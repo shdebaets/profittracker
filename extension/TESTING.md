@@ -7,7 +7,7 @@ A checklist for someone with real Facebook Marketplace, Poshmark and Mercari sel
 ## Before you start
 
 1. Use desktop Chrome on a computer, not a phone.
-2. Install the extension. Open `chrome://extensions` and check that **FlipLedger Lister** shows version **0.13.0** or newer. If it's older, remove it, unzip the `flipledger-extension-0.13.0.zip` you were sent, turn on **Developer mode** (top right), click **Load unpacked** and pick the unzipped folder.
+2. Install the extension. Open `chrome://extensions` and check that **FlipLedger Lister** shows version **0.14.0** or newer. If it's older, remove it, unzip the `flipledger-extension-0.14.0.zip` you were sent, turn on **Developer mode** (top right), click **Load unpacked** and pick the unzipped folder.
 3. In that same Chrome, log in to Facebook, Poshmark and Mercari, and to FlipLedger (profit.emoneydeals.com).
 4. In FlipLedger, open **Settings**. "Add to Chrome" should be gone, and **Import from Mercari** should be clickable. If not, reload the page.
 5. Leave **Publish automatically** and **Delist automatically** off for now.
@@ -32,11 +32,29 @@ For each site, write down:
 - [ ] Which category did it pick, and was it right?
 - [ ] What does the panel list under **Your turn** (things it couldn't fill)?
 
-Finish anything it left (Poshmark: original price; Mercari: shipping), then click the site's **Publish** / **List** button yourself.
+Finish anything it left, then click the site's **Publish** / **List** button yourself.
 
 - [ ] Back in FlipLedger, does the item show as **Listed on** that site, with a working link to the listing?
 
 Then try auto-publish once: turn on **Publish automatically** in Settings, make a second test item, Auto-fill it on one site, and check whether it publishes after the 5-second countdown. Turn it off again afterwards, and delete that second listing on the site.
+
+## 2b. The computer lister: every site from one page (0.14.0)
+
+Make a third test item like the first one. On the computer, open it and click **Open lister: every site on one page** under Cross-list.
+
+1. Fill the shared details at the top. In the sidebar, click each site and fill what it still needs: **Category on <site>**, **Original price on Posh** and **Shipping on Mercari**.
+   - [ ] Does each site's chip in the sidebar change to **Ready to list** once its fields are filled?
+2. With **Publish automatically** off, tick Facebook, Poshmark and Mercari and click **List on 3 selected**.
+   - [ ] Did each site's tab open *behind* FlipLedger (FlipLedger stays in front), one about every 20 seconds?
+   - [ ] Did each sidebar row show **Filling…**, then **Needs you**?
+   - [ ] Click **Show the tab** on one site. Did Chrome switch to that site's tab, with the form filled, including Poshmark's original price and Mercari's shipping?
+   - [ ] Publish it yourself. Did the row turn **Live** with a working link?
+3. Turn **Publish automatically** on, make a fourth test item, and list it on one site from the lister.
+   - [ ] Did the row show **Publishing in 5…** counting down, then **Live**, without the tab ever coming to the front? Did that tab close by itself afterwards?
+   - [ ] Do it once more and click **Stop** during the countdown. Did it stop and leave the filled form for you (**Needs you**)?
+4. Write down any site where the background tab didn't fill (blank form, stuck on **Filling…**, or photos missing). That site has to go back to opening in front; tell grim which one.
+
+Turn **Publish automatically** off again, and delete these test listings at the end.
 
 ## 3. Edit once, update everywhere
 

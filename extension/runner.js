@@ -16,6 +16,14 @@
   window.__flipledgerRunner = true
 
   const send = (msg) => chrome.runtime.sendMessage(msg)
+  // 0.14.0: live status for the desktop lister (it may be watching from another tab).
+  const progress = (state, extra = {}) => send({ type: "PROGRESS", state, ...extra }).catch(() => {})
+
+  // "Stop" on the desktop lister: never auto-publish this listing; leave the filled form for the seller.
+  let stopRequested = false
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.to === "runner" && msg.type === "STOP") stopRequested = true
+  })
 
   // ---------- list ----------
 
@@ -25,12 +33,14 @@
     busy = true
     try {
       D.panel({ title: "Filling your listing…", lines: ["Hang on a few seconds."] })
+      progress("filling")
       await D.waitFor(site.ready, 20000)
       const { done, todo } = await site.fill(job.listing, photos)
       await send({ type: "UPDATE", patch: { state: "filled" } })
-      if (job.autoPublish && !todo.length) return await autoPublish(job, done)
-      showFilled(job, done, todo)
+      if (job.autoPublish && !todo.length && !stopRequested) return await autoPublish(job, done)
+      showFilled(job, done, todo, stopRequested ? "Stopped from FlipLedger: check it, then publish it yourself." : undefined)
     } catch (e) {
+      progress("needs_you", { note: `Couldn't fill everything (${String(e?.message ?? e)}). Finish it by hand.` })
       D.panel({
         title: "Couldn't fill everything",
         lines: [String(e?.message ?? e), "You can still finish the listing by hand."],
@@ -42,6 +52,8 @@
   }
 
   function showFilled(job, done, todo, note) {
+    const left = [...todo, ...site.yourTurn]
+    progress("needs_you", { note: [note, left.length ? `Your turn: ${left.join(", ")}.` : `Filled. Check it, then ${site.publishHint}.`].filter(Boolean).join(" ") })
     D.panel({
       title: "Ready for you",
       lines: [
@@ -66,7 +78,8 @@
 
   async function autoPublish(job, done) {
     let stopped = false
-    for (let s = 5; s > 0 && !stopped; s--) {
+    for (let s = 5; s > 0 && !stopped && !stopRequested; s--) {
+      progress("countdown", { seconds: s })
       D.panel({
         title: `Publishing in ${s}…`,
         lines: [`Filled: ${done.join(", ")}.`, "Stop to check it yourself first."],
@@ -74,7 +87,8 @@
       })
       await D.sleep(1000)
     }
-    if (stopped) return showFilled(job, done, [])
+    if (stopped || stopRequested) return showFilled(job, done, [], stopRequested ? "Stopped from FlipLedger: check it, then publish it yourself." : undefined)
+    progress("publishing")
     const { steps } = site.publish
     const final = steps.at(-1)
     for (let click = 0; click < steps.length + 1; click++) {
@@ -119,6 +133,7 @@
 
   function notFound(job) {
     const listings = site.manage || `${site.origin}/`
+    progress("needs_you", { note: `Couldn't find the new listing on ${site.name}. If you published it, open it and press "Look again" on its page.` })
     D.panel({
       title: `Couldn't find it on ${site.name}`,
       lines: [
