@@ -1,8 +1,8 @@
 "use client"
 
-import { ChevronRight, CircleDollarSign, ExternalLink, Layers, Pencil, RotateCcw, Share2, Trash2, DollarSign } from "lucide-react"
+import { ChevronRight, CircleDollarSign, ExternalLink, Layers, PanelsTopLeft, Pencil, RotateCcw, Share2, Trash2, DollarSign } from "lucide-react"
 import Link from "next/link"
-import { useState, useTransition } from "react"
+import { useState, useSyncExternalStore, useTransition } from "react"
 import { toast } from "sonner"
 import { deleteItem, setItemCost } from "@/app/(app)/actions/items"
 import { RefundForm } from "@/components/entry/refund-form"
@@ -15,17 +15,24 @@ import type { Item } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ListingBadges } from "@/components/crosslist/listing-badges"
 import { GENERIC_ERROR } from "@/lib/errors"
+import { isPhone } from "@/lib/extension-status"
+
+const noSubscribe = () => () => {}
 
 export function ItemDetail({
-  item, onSell, onEdit, onDone, onCrosslist,
+  item, onSell, onEdit, onDone, onCrosslist, canOpenLister = false,
 }: {
   item: Item
   onSell: () => void
   onEdit: () => void
   onDone: () => void
   onCrosslist: () => void
+  /** Cross-listing member: show the desktop lister link (computers only). */
+  canOpenLister?: boolean
 }) {
   const [pending, startTransition] = useTransition()
+  // The server and first paint count as a phone, so the link only appears once a computer is known.
+  const phone = useSyncExternalStore(noSubscribe, isPhone, () => true)
   const [cost, setCost] = useState("")
   const [returning, setReturning] = useState(false)
   const sale = item.status === "sold" ? itemSale(item) : null
@@ -167,6 +174,12 @@ export function ItemDetail({
           <button onClick={onCrosslist} className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand font-bold text-ink">
             <Share2 className="size-4" /> {item.listings.some((l) => l.status === "active") ? "Manage listings" : "Cross-list"}
           </button>
+        )}
+        {/* Computers only (row 232): every site on one page. Phones keep the Cross-list sheet. */}
+        {item.status === "inventory" && canOpenLister && !phone && (
+          <Link replace href={`/inventory/${item.id}/list`} className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-2xl border bg-card text-sm font-semibold">
+            <PanelsTopLeft className="size-4" /> Open lister: every site on one page
+          </Link>
         )}
         {item.status === "inventory" && (
           <button onClick={onSell} className="col-span-2 flex h-14 items-center justify-center gap-2 rounded-2xl bg-profit text-lg font-bold text-white">

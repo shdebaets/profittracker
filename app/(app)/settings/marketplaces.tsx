@@ -114,7 +114,7 @@ export function MarketplacesSettings({
       <ExtensionToggle
         read={autoPublishEnabled} write={setAutoPublish}
         title="Publish automatically on this computer"
-        detail="After Auto-fill, the extension clicks Publish for you, 5 seconds after it finishes (with a Stop button), but only if it filled everything and the site's Publish button is ready. Otherwise it leaves the listing for you. Check the category it picked on your first few. These sites ban automation, so this could put your accounts at risk."
+        detail="After Auto-fill, the extension clicks Publish for you, 5 seconds after it finishes (with a Stop button), but only if it filled everything and the site's Publish button is ready. Otherwise it leaves the listing for you. Check the category it picked on your first few. On the computer lister (Open lister on an item), the site's tab opens behind FlipLedger and you watch its progress there. These sites ban automation, so this could put your accounts at risk."
       />
       <ExtensionToggle
         read={autoDelistEnabled} write={setAutoDelist}

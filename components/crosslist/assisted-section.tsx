@@ -70,7 +70,7 @@ export function AssistedRow({
 
 /** What a site without an API shows: live-listing actions, or its price and the kit to list it. */
 export function AssistedBody({
-  item, m, listing, draft, saveDraft, hints, own, setOwn, missing, phone = false, onListed,
+  item, m, listing, draft, saveDraft, hints, own, setOwn, missing, phone = false, onListed, onAutofill,
 }: {
   item: Item
   m: Marketplace
@@ -84,6 +84,8 @@ export function AssistedBody({
   missing?: string[]
   phone?: boolean
   onListed?: () => void
+  /** The desktop lister runs Auto-fill itself (background tab and live status). */
+  onAutofill?: () => void
 }) {
   const live = listing && ["active", "delist_pending", "error"].includes(listing.status)
   const price = own.trim() ? own : draft.price
@@ -96,7 +98,7 @@ export function AssistedBody({
           <SitePrice item={item} m={m} value={own} onChange={setOwn} listPrice={draft.price} />
           <SiteFieldsBox item={item} m={m} hints={hints} />
           <PackageLine item={item} />
-          {phone ? <PhoneKit {...kit} onListed={onListed ?? (() => {})} /> : <ListingKit {...kit} />}
+          {phone ? <PhoneKit {...kit} onListed={onListed ?? (() => {})} /> : <ListingKit {...kit} onAutofill={onAutofill} />}
         </>
       )}
     </>
@@ -202,7 +204,9 @@ export function extListingFor(item: Item, m: Marketplace, draft: Draft, hints: A
   }
 }
 
-function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marketplace; draft: Draft; saveDraft: () => Promise<boolean>; hints: AiHints | null }) {
+function ListingKit({
+  item, m, draft, saveDraft, hints, onAutofill,
+}: { item: Item; m: Marketplace; draft: Draft; saveDraft: () => Promise<boolean>; hints: AiHints | null; onAutofill?: () => void }) {
   const [url, setUrl] = useState("")
   const [pending, run] = useRun()
   const photos = item.photo_urls.slice(0, m.photoLimit)
@@ -211,6 +215,7 @@ function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marke
   const canAutofill = ext.supports(m.id)
 
   async function autofill() {
+    if (onAutofill) return onAutofill()
     if (!draft.title.trim()) return void toast.error("Add a title first")
     if (!(await saveDraft())) return
     listWithExtension(m.id, extListingFor(item, m, draft, hints))

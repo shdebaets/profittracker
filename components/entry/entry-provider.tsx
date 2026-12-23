@@ -199,6 +199,7 @@ export function EntryProvider({
         onSell={() => show({ kind: "sell", item: s.item })}
         onEdit={() => show({ kind: "edit", item: s.item })}
         onCrosslist={() => show({ kind: "crosslist", item: s.item })}
+        canOpenLister={crosslist}
       />
     )
   } else if (s?.kind === "sell") {
