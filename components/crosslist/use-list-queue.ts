@@ -83,7 +83,11 @@ export function useListQueue({
       setJobs((j) => enqueue(j, sites))
     },
     unqueue: (site: MarketplaceId) => setJobs((j) => unqueue(j, site)),
-    stop: (jobId: string) => stopExtensionJob(jobId),
+    /** Stop: no auto-publish; the filled form waits in its tab. Shown at once (the extension confirms with needs_you). */
+    stop(jobId: string) {
+      stopExtensionJob(jobId)
+      setJobs((j) => progressed(j, jobId, { state: "needs_you", note: "Stopped. Check it in its tab, then publish it yourself." }))
+    },
     show: (jobId: string) => showExtensionTab(jobId),
   }
 }

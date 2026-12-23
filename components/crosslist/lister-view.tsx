@@ -39,6 +39,8 @@ function JobChip({ job, m }: { job: ListJob; m: Marketplace }) {
 export function ListerView({ item }: { item: Item }) {
   const phone = useSyncExternalStore(noSubscribe, isPhone, () => false)
   const autoPublish = useSyncExternalStore(noSubscribe, autoPublishEnabled, () => false)
+  // Reads the page's extension marker, so never during the server render; re-read on every render (ext changes re-render).
+  const canBackground = useSyncExternalStore(noSubscribe, extensionCanBackground, () => false)
   const form = useListingDraft(item)
   const { draft, saveDraft, ai } = form
   const ext = useExtension()
@@ -137,7 +139,7 @@ export function ListerView({ item }: { item: Item }) {
               </button>
               <p className="text-xs text-muted-foreground">
                 Tick the sites that say Ready to list. FlipLedger fills them one at a time, {SITE_GAP_MS / 1000} seconds apart
-                {extensionCanBackground() ? ", each in a tab behind this one" : ""}. eBay lists from its own section with List on eBay. Depop and Vinted: copy and post them yourself.
+                {canBackground ? ", each in a tab behind this one" : ""}. eBay lists from its own section with List on eBay. Depop and Vinted: copy and post them yourself.
               </p>
               <p className={cn("rounded-xl px-3 py-2 text-xs", autoPublish ? "bg-brand-soft text-brand" : "bg-muted text-muted-foreground")}>
                 {autoPublish
