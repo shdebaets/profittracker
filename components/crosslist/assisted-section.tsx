@@ -8,23 +8,38 @@ import { markAssistedListed, setSitePrice } from "@/app/(app)/actions/crosslist"
 import { useFeeRates } from "@/components/fee-rates"
 import { calcSale, feeFor } from "@/lib/profit"
 import { FieldLabel, MoneyInput, TextInput } from "@/components/fields"
-import type { Marketplace } from "@/lib/marketplaces/registry"
+import type { Marketplace, MarketplaceId } from "@/lib/marketplaces/registry"
 import { ExtensionHelp } from "@/components/crosslist/extension-help"
 import { copy, listingText, packageText, useListingPhotos, type Draft } from "@/components/crosslist/listing-copy"
 import { LiveActions, RowShell, statusChip, useRun } from "@/components/crosslist/listing-status"
 import { PhoneKit } from "@/components/crosslist/phone-kit"
-import { listWithExtension, useExtension } from "@/lib/extension"
+import { listWithExtension, useExtension, type ExtListing } from "@/lib/extension"
 import { centsToInput, formatCents, toCents } from "@/lib/money"
-import { missingDetails } from "@/lib/crosslist/readiness"
+import { aiCategoryFor, missingFor as siteReadiness } from "@/lib/crosslist/readiness"
+import { categoryLevels, readSiteFields } from "@/lib/crosslist/site-fields"
+import { SiteFieldsBox } from "@/components/crosslist/site-fields-box"
 import type { AiHints } from "@/lib/ai/hints"
 import type { Item, Listing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-export const missingFor = (item: Item, draft: Draft) =>
-  missingDetails({ photos: item.photo_urls.length, title: draft.title, description: draft.description, price: draft.price, condition: draft.condition })
+/** What this site still needs (row 232): the shared details, then its own fields. */
+export const missingFor = (site: MarketplaceId, item: Item, draft: Draft, hints: AiHints | null) =>
+  siteReadiness(site, {
+    photos: item.photo_urls.length, title: draft.title, description: draft.description, price: draft.price, condition: draft.condition,
+    fields: readSiteFields(item.site_fields)[site], aiCategory: aiCategoryFor(site, hints),
+  })
 
-function StillNeeded({ missing }: { missing: string[] }) {
-  return <p className="text-sm text-loss">Still needed in Listing details: {missing.join(", ")}</p>
+const SITE_ONLY = new Set(["Category", "Original price", "Shipping"])
+
+export function StillNeeded({ missing }: { missing: string[] }) {
+  const shared = missing.filter((x) => !SITE_ONLY.has(x))
+  const own = missing.filter((x) => SITE_ONLY.has(x))
+  return (
+    <>
+      {shared.length > 0 && <p className="text-sm text-loss">Still needed in Listing details: {shared.join(", ")}</p>}
+      {own.length > 0 && <p className="text-sm text-loss">Still needed below: {own.join(", ")}</p>}
+    </>
+  )
 }
 
 export function AssistedRow({
@@ -43,7 +58,7 @@ export function AssistedRow({
   const [openHere, setOpenHere] = useState(needsAttention)
   const open = phone ? phone.open : openHere
   const setOpen = phone ? phone.setOpen : setOpenHere
-  const missing = item.status === "inventory" ? missingFor(item, draft) : undefined
+  const missing = item.status === "inventory" ? missingFor(m.id, item, draft, hints) : undefined
   // This site's own price, if the seller set one (row 335); else the list price.
   const [own, setOwn] = useState(() => centsToInput(item.site_prices?.[m.id] ?? null))
   return (
@@ -79,6 +94,7 @@ export function AssistedBody({
       {live ? <LiveActions listing={listing} m={m} title={item.title ?? ""} photoUrls={item.photo_urls} /> : item.status !== "inventory" ? null : (
         <>
           <SitePrice item={item} m={m} value={own} onChange={setOwn} listPrice={draft.price} />
+          <SiteFieldsBox item={item} m={m} hints={hints} />
           <PackageLine item={item} />
           {phone ? <PhoneKit {...kit} onListed={onListed ?? (() => {})} /> : <ListingKit {...kit} />}
         </>
@@ -157,6 +173,35 @@ function PackageLine({ item }: { item: Item }) {
   )
 }
 
+/** What the extension gets to fill a site's form: the shared details plus this site's own fields. */
+export function extListingFor(item: Item, m: Marketplace, draft: Draft, hints: AiHints | null): ExtListing {
+  const all = readSiteFields(item.site_fields)
+  const saved = (id: MarketplaceId) => categoryLevels(all[id]?.category)
+  // The seller's saved category first, else the AI's, else the extension guesses from the title.
+  const path = (id: MarketplaceId, ai: string[] = []) => (saved(id).length ? saved(id) : ai)
+  const categoryPaths = {
+    mercari: path("mercari", hints?.mercariCategory),
+    poshmark: path("poshmark", hints?.poshmarkCategory),
+    facebook: path("facebook"),
+  }
+  return {
+    itemId: item.id,
+    title: draft.title.trim(),
+    description: draft.description,
+    priceCents: draft.price ? toCents(draft.price) : null,
+    condition: draft.condition || null,
+    brand: draft.brand,
+    size: draft.size,
+    photoUrls: item.photo_urls.slice(0, m.photoLimit),
+    categoryPaths: Object.values(categoryPaths).some((p) => p.length) ? categoryPaths : undefined,
+    facebookTitle: hints?.facebookTitle || undefined,
+    // Extension 0.14.0+: Poshmark's original price, Mercari's shipping and the packed weight for its label.
+    originalPriceCents: all.poshmark?.originalPriceCents,
+    mercariShipping: all.mercari?.shipping,
+    packageWeightOz: item.package_weight_oz == null ? undefined : Number(item.package_weight_oz),
+  }
+}
+
 function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marketplace; draft: Draft; saveDraft: () => Promise<boolean>; hints: AiHints | null }) {
   const [url, setUrl] = useState("")
   const [pending, run] = useRun()
@@ -168,19 +213,7 @@ function ListingKit({ item, m, draft, saveDraft, hints }: { item: Item; m: Marke
   async function autofill() {
     if (!draft.title.trim()) return void toast.error("Add a title first")
     if (!(await saveDraft())) return
-    listWithExtension(m.id, {
-      itemId: item.id,
-      title: draft.title.trim(),
-      description: draft.description,
-      priceCents: draft.price ? toCents(draft.price) : null,
-      condition: draft.condition || null,
-      brand: draft.brand,
-      size: draft.size,
-      photoUrls: photos,
-      // The AI's category for this site replaces the extension's guess from the title.
-      categoryPaths: hints ? { mercari: hints.mercariCategory, poshmark: hints.poshmarkCategory } : undefined,
-      facebookTitle: hints?.facebookTitle || undefined,
-    })
+    listWithExtension(m.id, extListingFor(item, m, draft, hints))
     toast.message(`Opening ${m.label}. Check the listing there, then click Publish.`)
   }
 

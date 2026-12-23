@@ -5,7 +5,7 @@ import { Loader2, Search } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
-import { ebayCategories, ebayCategoryDetails, promoteEbayListing, publishEbay, setSitePrice, type EbayStatus } from "@/app/(app)/actions/crosslist"
+import { ebayCategories, ebayCategoryDetails, promoteEbayListing, publishEbay, setSiteFields, setSitePrice, type EbayStatus } from "@/app/(app)/actions/crosslist"
 import { DimsInput, FieldLabel, MoneyInput, NativeSelect, TextInput, Toggle, WeightInput } from "@/components/fields"
 import type { Aspect, CategorySuggestion, ConditionOption } from "@/lib/marketplaces/ebay/adapter"
 import { AD_RATE_MAX, AD_RATE_MIN, defaultConditionId, normalizeAdRate, packedDims, packedWeightOz } from "@/lib/marketplaces/ebay/mapping"
@@ -15,6 +15,7 @@ import type { Draft } from "@/components/crosslist/listing-copy"
 import { missingFor } from "@/components/crosslist/assisted-section"
 import { LiveActions, RowShell, statusChip, useRun } from "@/components/crosslist/listing-status"
 import { centsToInput, toCents } from "@/lib/money"
+import { readSiteFields } from "@/lib/crosslist/site-fields"
 import { ebayCategoryQuery, prefillAspects, type AiHints } from "@/lib/ai/hints"
 import type { Item, Listing } from "@/lib/types"
 
@@ -31,7 +32,7 @@ export function EbayRow({
   const m = MARKETPLACES[0]
   const [open, setOpen] = useState(listing?.status === "error")
   // Readiness only once eBay itself is set up; until then the row says what eBay needs.
-  const missing = item.status === "inventory" && status?.connected && !status.gaps.length ? missingFor(item, draft) : undefined
+  const missing = item.status === "inventory" && status?.connected && !status.gaps.length ? missingFor("ebay", item, draft, hints) : undefined
   return (
     <RowShell m={m} status={statusChip(listing, missing)} open={open} onToggle={() => setOpen((o) => !o)}>
       <EbayBody item={item} listing={listing} status={status} draft={draft} saveDraft={saveDraft} hints={hints} />
@@ -222,6 +223,8 @@ function EbayPublish({
       setConditionRequired(req)
       setWeightRequired((was) => was || res.data.weightRequired)
       setConditionId(defaultConditionId(draft.condition || null, allowed.map((o) => o.id)) ?? "")
+      // Kept on the item (row 232), so eBay counts as having its category and the form opens on it next time.
+      if (savedEbay?.categoryId !== c.id) void setSiteFields(item.id, "ebay", { categoryId: c.id, category: [c.path, c.name].filter(Boolean).join(" › ") })
       setValues((v) => ({
         ...Object.fromEntries(list.map((a) => [a.name, a.name === "Brand" ? draft.brand : a.name === "Size" ? draft.size : ""])),
         // The AI's item specifics, where eBay takes them; what the seller typed still wins.
@@ -231,10 +234,21 @@ function EbayPublish({
     })
   }
 
+  // The category picked last time (site_fields.ebay), opened again with its specifics.
+  const savedEbay = readSiteFields(item.site_fields).ebay
+  const reopened = useRef(false)
+  useEffect(() => {
+    if (reopened.current || cat || !savedEbay?.categoryId) return
+    reopened.current = true
+    const parts = (savedEbay.category ?? "").split(" › ")
+    pickCategory({ id: savedEbay.categoryId, name: parts.at(-1) || "Saved category", path: parts.slice(0, -1).join(" › ") })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // With an AI category, ask eBay's Taxonomy suggestions once and pick the top match; the seller can change it.
   const autoCat = useRef<string | null>(null)
   useEffect(() => {
-    if (cat || !hints?.category || !draft.title.trim()) return
+    if (cat || savedEbay?.categoryId || !hints?.category || !draft.title.trim()) return
     const query = ebayCategoryQuery(hints.category, draft.title)
     if (autoCat.current === query) return
     autoCat.current = query

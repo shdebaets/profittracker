@@ -20,10 +20,17 @@ export type ExtListing = {
   brand: string
   size: string
   photoUrls: string[]
-  /** The AI's category menu path per site (extension 0.11.0+ tries it before its own guess). */
-  categoryPaths?: { mercari?: string[]; poshmark?: string[] }
+  /** The category menu path per site: the seller's saved one, else the AI's (extension 0.11.0+ tries it
+   *  before its own guess; Facebook's from 0.14.0). */
+  categoryPaths?: { mercari?: string[]; poshmark?: string[]; facebook?: string[] }
   /** The AI's short Facebook title (0.11.0+). */
   facebookTitle?: string
+  /** Poshmark's "Original price" in cents (0.14.0+ fills it). */
+  originalPriceCents?: number
+  /** Mercari's shipping choice (0.14.0+ picks it). */
+  mercariShipping?: { payer: "buyer" | "seller"; method: "prepaid" | "own" }
+  /** Packed weight in ounces, for Mercari's prepaid label (0.14.0+). */
+  packageWeightOz?: number
 }
 
 export type ExtResult =

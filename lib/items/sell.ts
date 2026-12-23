@@ -70,6 +70,8 @@ export async function sellItem(
       cost_cents: item.cost_cents,
       cost_unknown: item.cost_unknown,
       purchased_at: item.purchased_at,
+      // Only when the column exists (migration 0046), so a database without it still sells.
+      ...(item.site_fields ? { site_fields: item.site_fields } : {}),
       returnable: false,
       quantity: qty,
       status: "sold",
