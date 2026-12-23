@@ -1,11 +1,13 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { z } from "zod"
 import { isMember, requireMember } from "@/lib/supabase/server"
 import { hasChanges, propagateToListings, type ListingChanges } from "@/lib/crosslist/edit"
 import { recordSale, takeDown, type SaleOutcome } from "@/lib/crosslist/engine"
 import { adapters, supabaseStore } from "@/lib/crosslist/store"
+import { notifySale } from "@/lib/discord/sale-post-notify"
 import { insertHaul } from "@/lib/items/haul-insert"
 import type { SaleColumns } from "@/lib/items/sell"
 import type { MarketplaceId } from "@/lib/marketplaces/registry"
@@ -111,12 +113,18 @@ export async function createItem(input: ItemInput): Promise<ActionResult> {
     // A sale logged here isn't tied to a marketplace order, so it counts as handed over (like
     // "Somewhere else" in markSold) and stays out of Orders → To ship.
     const sale = i.mode === "sold" && i.sale ? saleColumns(i.sale) : null
-    const { error } = await supabase.from("items").insert({
-      ...baseColumns(i),
-      status: i.mode,
-      ...(sale ? { ...sale, shipped_at: sale.sold_at } : {}),
-    })
+    const { data: created, error } = await supabase
+      .from("items")
+      .insert({
+        ...baseColumns(i),
+        status: i.mode,
+        ...(sale ? { ...sale, shipped_at: sale.sold_at } : {}),
+      })
+      .select("id")
+      .single()
     if (error) throw error
+    // Opt-in post to the FlipLedger Discord, after the response; it can't fail the sale.
+    if (sale) after(() => notifySale(created.id, "manual"))
     return done()
   } catch (e) {
     return fail(e)
@@ -193,6 +201,7 @@ export async function markSold(
     if (!soldOn) sale.shipped_at = sale.sold_at
     const { supabase } = await requireMember()
     const outcome = await recordSale(supabaseStore(supabase), adapters, { itemId: id, qty, sale, soldOn })
+    after(() => notifySale(outcome.soldItemId, "manual"))
     revalidatePath("/", "layout")
     return { ok: true, outcome }
   } catch (e) {

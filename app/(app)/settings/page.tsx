@@ -9,6 +9,8 @@ import { isMember, requireUser } from "@/lib/supabase/server"
 import { CrosslistUpsell } from "@/components/crosslist/crosslist-upsell"
 import { BacklogImport } from "@/components/backlog/backlog-import"
 import { InstallAppCard } from "@/components/install-app-card"
+import { saleWebhookUrl } from "@/lib/discord/sale-post"
+import { DiscordSales } from "./discord-sales"
 import { EbayFeeRate } from "./ebay-fee-rate"
 import { MarketplacesSettings } from "./marketplaces"
 import { SettingsForm } from "./settings-form"
@@ -18,15 +20,20 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   const [{ email, userId }, settings, connections, params, crosslist] = await Promise.all([
     requireUser(), getSettings(), getConnections(), searchParams, isMember(),
   ])
+  const supabase = (await requireUser()).supabase
   // whop_links is service-role only; scoped to this user.
   const { data: whop } = await createAdminClient()
     .from("whop_links")
     .select("whop_username")
     .eq("user_id", userId)
     .maybeSingle<{ whop_username: string | null }>()
+  // Read on its own so the rest of Settings still loads on a database without migration 0047.
+  const discordOn = !!saleWebhookUrl()
+  const { data: discord } = discordOn
+    ? await supabase.from("settings").select("discord_sales, discord_sales_profit").maybeSingle<{ discord_sales: boolean; discord_sales_profit: boolean }>()
+    : { data: null }
   const cfg = ebayConfig()
   const ebayConnected = connections.some((c) => c.marketplace === "ebay")
-  const supabase = (await requireUser()).supabase
   const [{ data: offerRule }, { data: offerLog }, { data: offerTotals }] = crosslist
     ? await Promise.all([
         supabase.from("smart_offer_rules").select("*").maybeSingle<OfferRuleRow>(),
@@ -53,6 +60,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       </Link>
       <SettingsForm settings={settings} />
       <EbayFeeRate pct={settings.ebay_fee_pct} member={crosslist} />
+      {discordOn && <DiscordSales on={!!discord?.discord_sales} showProfit={!!discord?.discord_sales_profit} />}
       {crosslist && <BacklogImport mileageRateCents={settings.mileage_rate_cents} />}
       {crosslist ? (
         <MarketplacesSettings

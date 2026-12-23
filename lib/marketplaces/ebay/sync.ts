@@ -2,6 +2,7 @@ import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { recordSale } from "@/lib/crosslist/engine"
 import { sendDelistPush } from "@/lib/crosslist/send-delist-push"
+import { notifySale } from "@/lib/discord/sale-post-notify"
 import { adapters, supabaseStore } from "@/lib/crosslist/store"
 import { fetchOrders, fetchOrdersByIds } from "./adapter"
 import { adFeeCents, ordersToSales, type EbaySaleLine } from "./mapping"
@@ -35,7 +36,11 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
       : { data: null }
     const item = bySku ?? (await importedItemFor(admin, userId, line.listingId))
     if (!item) {
-      if (await recordUntrackedLine(admin, userId, line)) sales++
+      const created = await recordUntrackedLine(admin, userId, line)
+      if (created) {
+        sales++
+        await notifySale(created, "sync") // opt-in Discord post; never throws
+      }
       continue
     }
 
@@ -91,6 +96,7 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
           .eq("user_id", userId)
       }
       sales++
+      await notifySale(outcome.soldItemId ?? item.id, "sync") // opt-in Discord post; never throws
     } catch (e) {
       // Release the claim so the next sync retries this line.
       await admin.from("marketplace_sales").delete().eq("marketplace", "ebay").eq("external_line_id", line.lineItemId).eq("user_id", userId)
@@ -128,8 +134,8 @@ async function importedItemFor(admin: SupabaseClient, userId: string, listingId:
   return row?.items ?? null
 }
 
-/** A sale of something not listed through FlipLedger: a new sold item, cost to be added. */
-export async function recordUntrackedLine(admin: SupabaseClient, userId: string, line: EbaySaleLine) {
+/** A sale of something not listed through FlipLedger: a new sold item, cost to be added. Returns its id, or null. */
+export async function recordUntrackedLine(admin: SupabaseClient, userId: string, line: EbaySaleLine): Promise<string | null> {
   const { error: claimErr } = await admin.from("marketplace_sales").insert({
     marketplace: "ebay",
     external_line_id: line.lineItemId,
@@ -137,7 +143,7 @@ export async function recordUntrackedLine(admin: SupabaseClient, userId: string,
     user_id: userId,
     item_id: null,
   })
-  if (claimErr) return false // already processed (unique violation)
+  if (claimErr) return null // already processed (unique violation)
   try {
     const { data: created, error } = await admin.from("items").insert(ebaySoldItem(line, userId)).select("id").single()
     if (error) throw error
@@ -147,11 +153,11 @@ export async function recordUntrackedLine(admin: SupabaseClient, userId: string,
       .eq("marketplace", "ebay")
       .eq("external_line_id", line.lineItemId)
       .eq("user_id", userId)
-    return true
+    return created.id as string
   } catch (e) {
     await admin.from("marketplace_sales").delete().eq("marketplace", "ebay").eq("external_line_id", line.lineItemId).eq("user_id", userId)
     console.error("eBay sale sync failed (untracked item)", line, e)
-    return false
+    return null
   }
 }
 

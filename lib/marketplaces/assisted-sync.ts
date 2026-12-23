@@ -2,6 +2,7 @@ import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { applySaleChecks, type SaleCheck, type SaleCheckOutcome } from "@/lib/crosslist/assisted-sales"
 import { sendDelistPush } from "@/lib/crosslist/send-delist-push"
+import { notifySale } from "@/lib/discord/sale-post-notify"
 import { adapters, saleCheckStore } from "@/lib/crosslist/store"
 import { reportError } from "@/lib/errors"
 import { saleStatus } from "./sale-status"
@@ -91,13 +92,14 @@ export async function checkPoshmarkListings(
   if (stampErr) throw stampErr
 
   const { checks, blocked } = await fetchSaleChecks(listings)
-  const out = await applySaleChecks(saleCheckStore(db, admin), adapters, checks)
+  const { soldItemIds = [], ...out } = await applySaleChecks(saleCheckStore(db, admin), adapters, checks)
   // Row 258: tell sellers right away when a sale left listings to take down elsewhere.
   // Only from the background check (admin client); a seller opening the app already sees the to-do box.
   for (const al of db === admin ? out.alerts ?? [] : []) {
     const { data: item } = await admin.from("items").select("title").eq("id", al.itemId).maybeSingle()
     await sendDelistPush(admin, al.userId, { itemId: al.itemId, title: item?.title, soldOn: al.soldOn, outcome: al.outcome })
   }
+  for (const id of soldItemIds) await notifySale(id, "sync") // opt-in Discord post; never throws
   console.info(`poshmark check: ${listings.length} listings, ${out.sales.length} sold, ${out.delisted} delisted, ${blocked} blocked`)
   if (blocked && blocked === listings.length) reportError(new Error("Poshmark blocked every sale check"), "poshmark check")
   return { ...out, checked: listings.length }
