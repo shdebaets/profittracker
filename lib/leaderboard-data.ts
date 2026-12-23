@@ -11,7 +11,7 @@ export async function sellerMonth(supabase: SupabaseClient, userId: string, m: M
   const [items, trips] = await Promise.all([
     allRows(() => supabase
       .from("items")
-      .select("id, status, sold_at, quantity, sale_price_cents, buyer_shipping_cents, label_cost_cents, fee_pct, fee_fixed_cents, cost_cents")
+      .select("id, status, sold_at, quantity, sale_price_cents, buyer_shipping_cents, label_cost_cents, ad_cost_cents, fee_pct, fee_fixed_cents, cost_cents")
       .eq("user_id", userId)
       .eq("status", "sold")
       .gte("sold_at", from.toISOString())

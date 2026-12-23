@@ -59,6 +59,7 @@ export function ItemDetail({
       ["Fees", formatCents(sale.fees)],
       ["Label / shipping", formatCents(sale.shipping)],
     )
+    if (sale.ads) rows.push(["Ad / promotion cost", formatCents(sale.ads)])
     if (item.sales_tax_cents) rows.push(["Sales tax (marketplace collected)", formatCents(item.sales_tax_cents)])
     if (item.refund_cents) rows.push(["Refunded to buyer", formatCents(item.refund_cents)])
   }

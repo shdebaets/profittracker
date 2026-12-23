@@ -30,6 +30,8 @@ const saleFields = z.object({
   salePriceCents: cents,
   buyerShippingCents: cents.default(0),
   labelCostCents: cents.default(0),
+  /** Ad / promotion cost for the sale (row 355). */
+  adCostCents: cents.default(0),
   feePct: z.number().min(0).max(1),
   feeFixedCents: cents.default(0),
   salesTaxCents: cents.default(0),
@@ -61,6 +63,7 @@ function saleColumns(s: z.output<typeof saleFields>): SaleColumns {
     sale_price_cents: s.salePriceCents,
     buyer_shipping_cents: s.buyerShippingCents,
     label_cost_cents: s.labelCostCents,
+    ad_cost_cents: s.adCostCents,
     fee_pct: s.feePct,
     fee_fixed_cents: s.feeFixedCents,
     sales_tax_cents: s.salesTaxCents,

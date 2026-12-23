@@ -20,6 +20,8 @@ export type Item = {
   sale_price_cents: number | null
   buyer_shipping_cents: number
   label_cost_cents: number
+  /** Ad / promotion cost for this sale (row 355): eBay Promoted Listings, Posh/Mercari promote... Off profit. */
+  ad_cost_cents?: number
   fee_pct: number
   fee_fixed_cents: number
   /** Sales tax the marketplace collected from the buyer: on the 1099-K, not income. */

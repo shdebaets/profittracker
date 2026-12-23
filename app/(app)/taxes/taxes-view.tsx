@@ -209,6 +209,7 @@ function PlatformRow({ row: r, year }: { row: ReconcileRow; year: number }) {
     ["Refunds to buyers", r.refunds],
     ["Platform fees", r.fees],
     ["Shipping labels", r.labels],
+    ["Ad / promotion costs", r.ads],
     ["Cost of goods sold", r.cogs],
   ]
 
@@ -321,6 +322,7 @@ function salesRows(items: Item[], year: number) {
         "Shipping collected": usd(r.totals.shippingCollected),
         Fees: usd(r.totals.fees),
         "Shipping label": usd(r.totals.labels),
+        "Ad / promotion": usd(r.totals.ads),
         "Cost of goods": usd(r.totals.cogs),
         "Cost entered": i.cost_unknown ? "No" : "Yes",
         Profit: usd(r.totals.net),

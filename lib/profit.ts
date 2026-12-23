@@ -94,6 +94,8 @@ export type SaleInput = {
   quantity: number
   buyerShippingCents?: number
   labelCostCents?: number
+  /** Ad / promotion cost for the sale (row 355), e.g. eBay's Promoted Listings fee. */
+  adCostCents?: number
   feePct?: number
   feeFixedCents?: number
   /** Refunded to the buyer after the sale. Revenue stays gross; profit drops. */
@@ -111,6 +113,8 @@ export type SaleBreakdown = {
   fees: number
   cog: number
   shipping: number
+  /** Ad / promotion cost (row 355). */
+  ads: number
   net: number
   margin: number
 }
@@ -122,8 +126,9 @@ export function calcSale(s: SaleInput): SaleBreakdown {
   const fees = Math.max(0, charged - (s.feeCreditCents ?? 0))
   const cog = s.restocked ? 0 : s.costCents * qty
   const shipping = (s.labelCostCents ?? 0) + (s.returnLabelCents ?? 0)
-  const net = revenue - fees - shipping - cog - (s.refundCents ?? 0)
-  return { revenue, fees, cog, shipping, net, margin: revenue > 0 ? net / revenue : 0 }
+  const ads = Math.max(0, s.adCostCents ?? 0)
+  const net = revenue - fees - shipping - ads - cog - (s.refundCents ?? 0)
+  return { revenue, fees, cog, shipping, ads, net, margin: revenue > 0 ? net / revenue : 0 }
 }
 
 export function itemSale(i: Item): SaleBreakdown {
@@ -133,6 +138,7 @@ export function itemSale(i: Item): SaleBreakdown {
     quantity: i.quantity,
     buyerShippingCents: i.buyer_shipping_cents,
     labelCostCents: i.label_cost_cents,
+    adCostCents: i.ad_cost_cents ?? 0,
     feePct: Number(i.fee_pct),
     feeFixedCents: i.fee_fixed_cents,
     refundCents: i.refund_cents ?? 0,
@@ -162,6 +168,8 @@ export type Summary = {
   revenue: number
   cogSold: number
   fees: number
+  /** Ad / promotion costs of the sales in the range (row 355; already in net). */
+  ads: number
   salesCount: number
   /** Sales whose cost the seller hasn't entered: their profit counts the cost as $0, so net is too high. */
   unknownCostSales: number
@@ -178,7 +186,7 @@ export type Summary = {
 
 /** Sales are filtered by sold_at within range; inventory is always a current snapshot. */
 export function summarize(items: Item[], range: Period, now = new Date()): Summary {
-  let net = 0, revenue = 0, cogSold = 0, fees = 0, salesCount = 0, unknownCostSales = 0
+  let net = 0, revenue = 0, cogSold = 0, fees = 0, ads = 0, salesCount = 0, unknownCostSales = 0
   let inventoryValue = 0, inventoryUnits = 0, inventoryItems = 0, totalItems = 0, returnLosses = 0
   let best: Summary["best"] = null
 
@@ -194,6 +202,7 @@ export function summarize(items: Item[], range: Period, now = new Date()): Summa
       revenue += s.revenue
       cogSold += s.cog
       fees += s.fees
+      ads += s.ads
       salesCount++
       totalItems++
       if (i.cost_unknown) unknownCostSales++
@@ -211,6 +220,7 @@ export function summarize(items: Item[], range: Period, now = new Date()): Summa
     revenue,
     cogSold,
     fees,
+    ads,
     salesCount,
     unknownCostSales,
     avgProfit: salesCount ? Math.round((net + returnLosses) / salesCount) : 0,

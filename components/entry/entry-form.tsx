@@ -48,6 +48,7 @@ function initialFromItem(item: Item) {
     qty: item.quantity,
     buyerShip: centsToInput(item.buyer_shipping_cents),
     labelCost: centsToInput(item.label_cost_cents),
+    adCost: item.ad_cost_cents ? centsToInput(item.ad_cost_cents) : "",
     salesTax: item.sales_tax_cents ? centsToInput(item.sales_tax_cents) : "",
     platform: (item.platform ?? "cash") as Platform,
     customPct: isCustom && Number(item.fee_pct) ? String(+(Number(item.fee_pct) * 100).toFixed(3)) : "",
@@ -74,6 +75,7 @@ export function EntryForm(props: Props) {
         qty: props.variant === "create" ? (props.prefill?.qty ?? 1) : 1,
         buyerShip: props.variant === "create" ? (props.prefill?.buyerShip ?? "") : "",
         labelCost: props.variant === "create" ? (props.prefill?.labelCost ?? "") : "",
+        adCost: "",
         salesTax: "",
         platform: (props.variant === "create" ? props.prefill?.platform : undefined) ?? ("cash" as Platform),
         customPct: props.variant === "create" ? (props.prefill?.customPct ?? "") : "",
@@ -98,6 +100,9 @@ export function EntryForm(props: Props) {
   const [buyerShip, setBuyerShip] = useState(init.buyerShip)
   const [labelCost, setLabelCost] = useState(init.labelCost)
   const [estimating, setEstimating] = useState(false)
+  // Ad / promotion cost for the sale (row 355): typed in dollars, or worked out from an ad rate.
+  const [adCost, setAdCost] = useState(init.adCost)
+  const [adPct, setAdPct] = useState("")
   const [salesTax, setSalesTax] = useState(init.salesTax)
   const [platform, setPlatformState] = useState<Platform>(init.platform)
   const [customPct, setCustomPct] = useState(init.customPct)
@@ -111,7 +116,7 @@ export function EntryForm(props: Props) {
     setSavedFee(null)
     setPlatformState(p)
   }
-  const [showMore, setShowMore] = useState(!!(init.buyerShip || init.labelCost || init.salesTax || init.platform !== "cash"))
+  const [showMore, setShowMore] = useState(!!(init.buyerShip || init.labelCost || init.adCost || init.salesTax || init.platform !== "cash"))
   const [returnable, setReturnable] = useState(init.returnable)
   const [returnDeadline, setReturnDeadline] = useState(init.returnDeadline)
   const [purchasedAt, setPurchasedAt] = useState(init.purchasedAt)
@@ -161,6 +166,7 @@ export function EntryForm(props: Props) {
     quantity: qty,
     buyerShippingCents: toCents(buyerShip),
     labelCostCents: toCents(labelCost),
+    adCostCents: toCents(adCost),
     feePct,
     feeFixedCents: feeFixed,
   })
@@ -178,6 +184,7 @@ export function EntryForm(props: Props) {
       salePriceCents: toCents(price),
       buyerShippingCents: toCents(buyerShip),
       labelCostCents: toCents(labelCost),
+      adCostCents: toCents(adCost),
       salesTaxCents: toCents(salesTax),
       feePct,
       feeFixedCents: feeFixed,
@@ -459,6 +466,26 @@ export function EntryForm(props: Props) {
                 </div>
               )}
               <div>
+                <FieldLabel htmlFor="adCost">Ad / promotion cost <span className="font-normal text-muted-foreground">(Optional)</span></FieldLabel>
+                <div className="grid grid-cols-2 gap-3">
+                  <MoneyInput id="adCost" value={adCost} onChange={(v) => { setAdCost(v); setAdPct("") }} placeholder="0" />
+                  <div className="relative">
+                    <TextInput
+                      inputMode="decimal" placeholder="or ad rate" aria-label="Ad rate in percent of the sale"
+                      className="pr-8" value={adPct}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/[^0-9.]/g, "")
+                        setAdPct(v)
+                        const pct = Number(v)
+                        if (v && Number.isFinite(pct) && pct <= 100) setAdCost(centsToInput(Math.round((revenueCents * pct) / 100)))
+                      }}
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">%</span>
+                  </div>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">What you paid to promote this sale, like eBay Promoted Listings or a Posh/Mercari promote. It comes off your profit.</p>
+              </div>
+              <div>
                 <FieldLabel>Sales tax the marketplace collected <span className="font-normal text-muted-foreground">(Optional)</span></FieldLabel>
                 <MoneyInput value={salesTax} onChange={setSalesTax} placeholder="0" />
                 <p className="mt-1 text-xs text-muted-foreground">Not your income, but it shows up on your 1099-K. eBay sales fill this in for you.</p>
@@ -484,10 +511,11 @@ export function EntryForm(props: Props) {
           <TrendingUp className="size-6 shrink-0 text-profit" />
           <div className="min-w-0 flex-1">
             <p className="font-bold text-profit">Estimated Net Profit</p>
-            <p className="truncate font-mono text-xs text-muted-foreground">
+            <p className="font-mono text-xs text-muted-foreground">
               {formatCents(sale.revenue)} rev − {formatCents(sale.cog)} cost
               {sale.fees ? ` − ${formatCents(sale.fees)} fees` : ""}
               {sale.shipping ? ` − ${formatCents(sale.shipping)} ship` : ""}
+              {sale.ads ? ` − ${formatCents(sale.ads)} ads` : ""}
             </p>
           </div>
           <div className="text-right">

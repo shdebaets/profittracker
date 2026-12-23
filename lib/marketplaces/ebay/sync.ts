@@ -54,7 +54,8 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
 
     if (item.status !== "inventory") continue // user already marked it sold by hand
     try {
-      // eBay's order fee doesn't include Promoted Listings, so add our estimate for promoted listings.
+      // eBay's order fee doesn't include Promoted Listings, so our estimate for promoted listings is
+      // saved as the sale's ad cost (row 355; before Dec 2026 it was added to the fee).
       const { data: listing } = await admin
         .from("marketplace_listings")
         .select("ad_rate")
@@ -71,7 +72,8 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
           buyer_shipping_cents: line.buyerShippingCents,
           label_cost_cents: 0,
           fee_pct: 0,
-          fee_fixed_cents: line.feeCents + adFee,
+          fee_fixed_cents: line.feeCents,
+          ad_cost_cents: adFee,
           sales_tax_cents: line.salesTaxCents,
           platform: "ebay",
           sold_at: new Date(line.soldAt).toISOString(),

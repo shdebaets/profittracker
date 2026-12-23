@@ -55,6 +55,7 @@ export function ReportView({ year, email, items, expenses, subs, settings, forms
           ["Cost of goods sold", report.totals.cogs],
           ["Marketplace fees", report.totals.fees],
           ["Shipping labels", report.totals.labels],
+          ["Ad / promotion costs", report.totals.ads],
           [`Mileage (${report.miles} mi, ${report.trips} trips)`, report.mileageCents],
           ["Other expenses", report.expenseCents],
           ["Subscriptions", report.subscriptionCents],
