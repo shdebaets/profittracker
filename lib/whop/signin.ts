@@ -75,9 +75,7 @@ export async function whopUserToken(info: WhopUserInfo): Promise<{ userId: strin
     email = info.email.toLowerCase()
   }
 
-  // Creates the user when the email is new; returns a one-time token for the caller to redeem.
-  const { data: gen, error: genErr } = await admin.auth.admin.generateLink({ type: "magiclink", email })
-  if (genErr) throw genErr
+  const gen = await magicLinkToken(admin, email)
   const userId = gen.user.id
 
   if (!link) {
@@ -97,6 +95,32 @@ export async function whopUserToken(info: WhopUserInfo): Promise<{ userId: strin
   if (upErr) throw upErr
 
   return { userId, email, tokenHash: gen.properties.hashed_token }
+}
+
+type GenerateLinkAdmin = Pick<ReturnType<typeof createAdminClient>["auth"]["admin"], "generateLink" | "updateUserById">
+
+/**
+ * A one-time magic-link token for this email; creates the user when the email is new.
+ *
+ * For a new or unconfirmed user Supabase answers with a *signup* token, and redeeming that as a
+ * magic link fails with "Email link is invalid or has expired" (row 365, Dec 24 2026: a member
+ * who had just bought couldn't sign in). Whop has already verified the email (or it belongs to
+ * a linked account), so confirm it and ask again: a confirmed user always gets a magic link.
+ */
+export async function magicLinkToken(admin: { auth: { admin: GenerateLinkAdmin } }, email: string) {
+  const first = await admin.auth.admin.generateLink({ type: "magiclink", email })
+  if (first.error) throw first.error
+  if (first.data.properties.verification_type === "magiclink") return first.data
+
+  const { error: confirmErr } = await admin.auth.admin.updateUserById(first.data.user.id, { email_confirm: true })
+  if (confirmErr) throw confirmErr
+  const again = await admin.auth.admin.generateLink({ type: "magiclink", email })
+  if (again.error) throw again.error
+  if (again.data.properties.verification_type !== "magiclink") {
+    throw new Error(`Supabase gave a ${again.data.properties.verification_type} token after confirming the email`)
+  }
+  console.log("[whop sign-in] confirmed new user", { userId: again.data.user.id, was: first.data.properties.verification_type })
+  return again.data
 }
 
 /** Redeem a one-time token from whopUserToken: sets the auth cookies. */
