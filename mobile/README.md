@@ -21,7 +21,7 @@ cd mobile
 npm install
 npx cap add android    # first time only
 npx cap sync
-npx cap open ios       # Xcode: set the team, then Run / Archive
+npx cap open ios       # Xcode: team is FireFly Flips, LLC (see CLAUDE.md for the TestFlight upload)
 npx cap open android   # Android Studio: Run / Build > Generate Signed Bundle
 ```
 
