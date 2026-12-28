@@ -49,10 +49,15 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 }
 
+const PHONE_APP_FLAG = `try{var c=window.Capacitor;if(c&&c.isNativePlatform&&c.isNativePlatform())document.documentElement.dataset.app="1"}catch(e){}`
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} h-full antialiased`}>
       <body className="min-h-full bg-background">
+        {/* Marks the phone app (Capacitor injects window.Capacitor before the page runs) so the `app:` variant
+            can hide buying and billing there before first paint: Apple's 3.1.3(f) companion-app rule. */}
+        <script dangerouslySetInnerHTML={{ __html: PHONE_APP_FLAG }} />
         {children}
         <Toaster position="top-center" richColors />
         <RegisterSW />
