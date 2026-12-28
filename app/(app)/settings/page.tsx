@@ -61,6 +61,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       <SettingsForm settings={settings} />
       <EbayFeeRate pct={settings.ebay_fee_pct} member={crosslist} />
       {discordOn && <DiscordSales on={!!discord?.discord_sales} showProfit={!!discord?.discord_sales_profit} />}
+      {crosslist && (
+        <Link href="/settings/fix-sales" className="rounded-3xl border bg-card p-5 text-sm">
+          <span className="font-semibold">Fix past sales</span>
+          <span className="mt-1 block text-muted-foreground">Fill in label costs and fees that are missing or wrong on sales you already have →</span>
+        </Link>
+      )}
       {crosslist && <BacklogImport mileageRateCents={settings.mileage_rate_cents} />}
       {crosslist ? (
         <MarketplacesSettings
