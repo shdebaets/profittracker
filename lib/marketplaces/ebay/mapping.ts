@@ -1,6 +1,7 @@
 // Pure eBay <-> FlipLedger mappings (no I/O), shared by server code, UI and tests.
 import type { ItemCondition } from "@/lib/marketplaces/registry"
 import type { EbaySettings } from "@/lib/types"
+import { feeFor } from "@/lib/profit"
 
 /** What's still missing before this account can publish listings. */
 export function setupGaps(s: EbaySettings): string[] {
@@ -254,6 +255,11 @@ export type EbaySaleLine = {
   salePriceCents: number // per unit
   buyerShippingCents: number
   feeCents: number // this line's share of eBay's actual fees
+  /**
+   * The order came back without eBay's fee (totalMarketplaceFee), so feeCents is 0 and not real.
+   * The sale is saved with an estimate and re-read later (row 368).
+   */
+  feeMissing?: true
   salesTaxCents: number
   soldAt: string
   /** The buyer's eBay username. Never their address. */
@@ -276,6 +282,7 @@ export function ordersToSales(orders: EbayOrder[]): EbaySaleLine[] {
     const value = (l: EbayOrder["lineItems"][number]) => cents(l.lineItemCost) + cents(l.deliveryCost?.shippingCost)
     const total = o.lineItems.reduce((a, l) => a + value(l), 0)
     const fee = cents(o.totalMarketplaceFee)
+    const feeMissing = !o.totalMarketplaceFee?.value
     for (const l of o.lineItems) {
       const qty = Math.max(1, l.quantity)
       out.push({
@@ -288,6 +295,7 @@ export function ordersToSales(orders: EbayOrder[]): EbaySaleLine[] {
         salePriceCents: Math.round(cents(l.lineItemCost) / qty),
         buyerShippingCents: cents(l.deliveryCost?.shippingCost),
         feeCents: total > 0 ? Math.round((fee * value(l)) / total) : 0,
+        ...(feeMissing ? { feeMissing: true as const } : {}),
         salesTaxCents: (l.ebayCollectAndRemitTaxes ?? []).reduce((a, t) => a + cents(t.amount), 0),
         soldAt: o.creationDate,
         buyer: o.buyer?.username ?? null,
@@ -301,3 +309,14 @@ export function ordersToSales(orders: EbayOrder[]): EbaySaleLine[] {
 
 /** An eBay order's page in Seller Hub. */
 export const ebayOrderUrl = (orderId: string) => `https://www.ebay.com/sh/ord/details?orderid=${encodeURIComponent(orderId)}`
+
+/**
+ * The fee columns to save for a synced line: eBay's exact fee for the line (fee_pct 0), or, when
+ * the order came back without one, an estimate at eBay's standard rate so the sale never shows a
+ * $0 fee (row 368). `fillPendingEbayFees` swaps the estimate for the exact fee once eBay has it.
+ */
+export function lineFeeColumns(line: Pick<EbaySaleLine, "feeCents" | "feeMissing" | "salePriceCents" | "quantity" | "buyerShippingCents">) {
+  if (!line.feeMissing) return { fee_pct: 0, fee_fixed_cents: line.feeCents }
+  const est = feeFor("ebay", line.salePriceCents * line.quantity + line.buyerShippingCents)
+  return { fee_pct: est.pct, fee_fixed_cents: est.fixedCents }
+}
