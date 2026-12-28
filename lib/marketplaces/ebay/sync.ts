@@ -5,7 +5,7 @@ import { sendDelistPush } from "@/lib/crosslist/send-delist-push"
 import { notifySale } from "@/lib/discord/sale-post-notify"
 import { adapters, supabaseStore } from "@/lib/crosslist/store"
 import { fetchOrders, fetchOrdersByIds } from "./adapter"
-import { adFeeCents, ordersToSales, type EbaySaleLine } from "./mapping"
+import { adFeeCents, lineFeeColumns, ordersToSales, type EbaySaleLine } from "./mapping"
 import { getUserToken } from "./oauth"
 import { ebaySoldItem, isItemId } from "@/lib/sales/untracked"
 import { UserError } from "@/lib/errors"
@@ -29,6 +29,8 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
   const since = new Date(new Date(account.last_synced_at ?? account.created_at).getTime() - OVERLAP_MS)
 
   const lines = ordersToSales(await fetchOrders(token, since))
+  const noFee = lines.filter((l) => l.feeMissing)
+  if (noFee.length) console.warn("[ebay fee] order had no fee yet; saved an estimate", { userId, orders: [...new Set(noFee.map((l) => l.orderId))] })
   let sales = 0
   for (const line of lines) {
     const { data: bySku } = isItemId(line.sku)
@@ -76,8 +78,7 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
           sale_price_cents: line.salePriceCents,
           buyer_shipping_cents: line.buyerShippingCents,
           label_cost_cents: 0,
-          fee_pct: 0,
-          fee_fixed_cents: line.feeCents,
+          ...lineFeeColumns(line),
           ad_cost_cents: adFee,
           sales_tax_cents: line.salesTaxCents,
           platform: "ebay",
@@ -108,6 +109,11 @@ export async function syncEbaySales(admin: SupabaseClient, userId: string) {
     await refreshShipping(admin, userId, token)
   } catch (e) {
     console.error("eBay shipping refresh failed", e)
+  }
+  try {
+    await fillPendingEbayFees(admin, userId, token)
+  } catch (e) {
+    console.error("[ebay fee] pending fee refresh failed", e)
   }
 
   await admin.from("marketplace_accounts").update({ last_synced_at: startedAt.toISOString() }).eq("id", account.id)
@@ -162,6 +168,8 @@ export async function recordUntrackedLine(admin: SupabaseClient, userId: string,
 }
 
 const saleDetails = (line: EbaySaleLine) => ({
+  // Saved with an estimated fee; fillPendingEbayFees swaps in eBay's exact fee later (row 368).
+  fee_pending: !!line.feeMissing,
   external_order_id: line.orderId,
   buyer: line.buyer,
   ship_by: line.shipBy,
@@ -201,6 +209,54 @@ async function refreshShipping(admin: SupabaseClient, userId: string, token: str
     const itemIds = open.filter((r) => r.external_order_id === o.orderId).map((r) => r.item_id)
     await admin.from("items").update({ shipped_at: new Date().toISOString() }).in("id", itemIds).eq("user_id", userId).is("shipped_at", null)
   }
+}
+
+/**
+ * Sales saved while eBay's order had no fee yet carry an estimate (row 368). Re-read those orders
+ * by ID; once eBay gives the fee, replace the estimate with the exact fee, but only on a row that
+ * still holds the estimate (a seller who changed the fee keeps theirs). Then clear the flag.
+ */
+export async function fillPendingEbayFees(admin: SupabaseClient, userId: string, token: string) {
+  const { data, error } = await admin
+    .from("marketplace_sales")
+    .select("external_order_id, external_line_id, item_id")
+    .eq("marketplace", "ebay")
+    .eq("user_id", userId)
+    .eq("fee_pending", true)
+    .not("external_order_id", "is", null)
+    .gte("created_at", new Date(Date.now() - SHIPPING_WINDOW_MS).toISOString())
+    .limit(200)
+  if (error) throw error
+  const pending = (data ?? []) as { external_order_id: string; external_line_id: string; item_id: string | null }[]
+  if (!pending.length) return
+
+  const lines = ordersToSales(await fetchOrdersByIds(token, [...new Set(pending.map((r) => r.external_order_id))]))
+  let filled = 0
+  for (const line of lines) {
+    if (line.feeMissing) continue // eBay still has no fee for this order; try again next sync
+    const row = pending.find((r) => r.external_line_id === line.lineItemId)
+    if (!row) continue
+    if (row.item_id) {
+      const est = lineFeeColumns({ ...line, feeMissing: true })
+      const { data: updated, error: upErr } = await admin
+        .from("items")
+        .update({ fee_pct: 0, fee_fixed_cents: line.feeCents })
+        .eq("id", row.item_id)
+        .eq("user_id", userId)
+        .eq("fee_pct", est.fee_pct)
+        .eq("fee_fixed_cents", est.fee_fixed_cents)
+        .select("id")
+      if (upErr) throw upErr
+      if (updated?.length) filled++
+    }
+    await admin
+      .from("marketplace_sales")
+      .update({ fee_pending: false })
+      .eq("marketplace", "ebay")
+      .eq("user_id", userId)
+      .eq("external_line_id", line.lineItemId)
+  }
+  console.log("[ebay fee] pending fees checked", { userId, pending: pending.length, filled })
 }
 
 /**

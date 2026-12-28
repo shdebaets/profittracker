@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { decrypt, encrypt } from "@/lib/crypto"
 import { fitWithin } from "@/lib/image"
 import { challengeResponse } from "./deletion"
-import { adFeeCents, canPromote, defaultConditionId, EBAY_CONDITION_ENUM, EBAY_MARKETING_SCOPE, formatAdRate, normalizeAdRate, ebayTitle, missingPolicies, ordersToSales, packedDims, packedWeightOz, policyBodies, weightText, dimsText, policyNeedsWeight, setupGaps, toEbayPackage, type EbayOrder } from "./mapping"
+import { adFeeCents, canPromote, defaultConditionId, EBAY_CONDITION_ENUM, EBAY_MARKETING_SCOPE, formatAdRate, normalizeAdRate, ebayTitle, lineFeeColumns, missingPolicies, ordersToSales, packedDims, packedWeightOz, policyBodies, weightText, dimsText, policyNeedsWeight, setupGaps, toEbayPackage, type EbayOrder } from "./mapping"
 
 describe("ordersToSales", () => {
   const order: EbayOrder = {
@@ -27,6 +27,16 @@ describe("ordersToSales", () => {
     expect(a.feeCents).toBe(450)
     expect(b).toMatchObject({ sku: "item-2", title: "", salePriceCents: 1500, feeCents: 150, salesTaxCents: 125 })
     expect(a.salesTaxCents).toBe(0)
+  })
+
+  it("flags an order eBay hasn't put a fee on yet, and saves an estimate instead of $0 (row 368)", () => {
+    const [a] = ordersToSales([{ ...order, totalMarketplaceFee: undefined }])
+    expect(a).toMatchObject({ feeCents: 0, feeMissing: true })
+    // $40 + $5 shipping at eBay's standard 13.6% + $0.40
+    expect(lineFeeColumns(a)).toEqual({ fee_pct: 0.136, fee_fixed_cents: 40 })
+    const [known] = ordersToSales([order])
+    expect(known.feeMissing).toBeUndefined()
+    expect(lineFeeColumns(known)).toEqual({ fee_pct: 0, fee_fixed_cents: 450 })
   })
 
   it("keeps lines listed outside FlipLedger, with their title and eBay item number", () => {

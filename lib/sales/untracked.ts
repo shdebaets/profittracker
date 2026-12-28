@@ -1,7 +1,7 @@
 // Sales of items FlipLedger didn't know about (listed straight on eBay or Mercari).
 // They become sold items with an unknown cost, so the sale shows up and the seller
 // adds what they paid later ("Add cost" / Needs Cost). Pure: no I/O.
-import type { EbaySaleLine } from "@/lib/marketplaces/ebay/mapping"
+import { lineFeeColumns, type EbaySaleLine } from "@/lib/marketplaces/ebay/mapping"
 import { listingKey } from "@/lib/import/plan"
 import { marketplace } from "@/lib/marketplaces/registry"
 import { feeFor } from "@/lib/profit"
@@ -54,8 +54,7 @@ export function ebaySoldItem(line: EbaySaleLine, userId: string): SoldItemRow {
     sale_price_cents: line.salePriceCents,
     buyer_shipping_cents: line.buyerShippingCents,
     label_cost_cents: 0,
-    fee_pct: 0,
-    fee_fixed_cents: line.feeCents,
+    ...lineFeeColumns(line),
     sales_tax_cents: line.salesTaxCents,
     platform: "ebay",
     sold_at: soldAt,
