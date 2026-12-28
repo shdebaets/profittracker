@@ -18,8 +18,9 @@ const F_PATHS = [
 ]
 
 /** rounded: rounded-square corners (false = full square, for iOS and maskable icons, which the OS masks).
- *  scale: size of the F relative to the square (maskable icons keep it inside the safe zone). */
-function iconSvg({ rounded = true, scale = 1 } = {}) {
+ *  scale: size of the F relative to the square (maskable icons keep it inside the safe zone).
+ *  background: false = the F alone on transparent (Android adaptive icon foreground). radius: corner radius. */
+function iconSvg({ rounded = true, scale = 1, background = true, radius = 92 } = {}) {
   const cx = 204, cy = 192
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 -2 388 388">
   <defs>
@@ -30,7 +31,7 @@ function iconSvg({ rounded = true, scale = 1 } = {}) {
       <stop offset="0" stop-color="#ffa43c"/><stop offset="0.45" stop-color="#ff8410"/><stop offset="1" stop-color="#ff5c00"/>
     </linearGradient>
   </defs>
-  <rect x="10" y="-2" width="388" height="388" rx="${rounded ? 92 : 0}" fill="url(#bg)"/>
+  ${background ? `<rect x="10" y="-2" width="388" height="388" rx="${rounded ? radius : 0}" fill="url(#bg)"/>` : ""}
   <g fill="url(#f)" transform="translate(${cx} ${cy}) scale(${scale}) translate(${-cx} ${-cy})">
     ${F_PATHS.map((d) => `<path d="${d}"/>`).join("\n    ")}
   </g>
@@ -155,5 +156,22 @@ await sharp({ create: { width: 450, height: 288 + 54 + splashWordMeta.height, ch
   ])
   .png({ compressionLevel: 9 })
   .toFile(out(`${iosAssets}/Splash.imageset/splash.png`))
+
+// Android app (mobile/android). Adaptive icon: the F alone, inside the 66dp safe zone of a 108dp layer, on
+// the colour ic_launcher_background (#060607, values/ic_launcher_background.xml). The same foreground is the
+// launch screen's icon (styles.xml). Older Android gets the rounded square and a circle.
+const androidRes = "mobile/android/app/src/main/res"
+const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }
+for (const [name, d] of Object.entries(densities)) {
+  const dir = out(`${androidRes}/mipmap-${name}`)
+  mkdirSync(dir, { recursive: true })
+  await png(iconSvg({ background: false, scale: 0.6 }), 108 * d).toFile(join(dir, "ic_launcher_foreground.png"))
+  await png(iconSvg({ radius: 80 }), 48 * d).toFile(join(dir, "ic_launcher.png"))
+  await png(iconSvg({ radius: 194 }), 48 * d).toFile(join(dir, "ic_launcher_round.png"))
+}
+// Google Play listing icon: 512px, full square (Play rounds it), no transparency.
+await png(iconSvg({ rounded: false }), 512)
+  .flatten({ background: "#060607" }).removeAlpha()
+  .toFile(out("mobile/android/play-icon-512.png"))
 
 console.log("brand assets written")

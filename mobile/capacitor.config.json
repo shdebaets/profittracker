@@ -4,8 +4,23 @@
   "webDir": "www",
   "server": {
     "url": "https://profit.emoneydeals.com",
-    "allowNavigation": ["profit.emoneydeals.com", "whop.com", "*.whop.com"]
+    "allowNavigation": [
+      "profit.emoneydeals.com",
+      "whop.com",
+      "*.whop.com"
+    ]
   },
-  "ios": { "contentInset": "never", "backgroundColor": "#f6f5f2" },
-  "plugins": {}
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f6f5f2"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  },
+  "android": {
+    "backgroundColor": "#f6f5f2"
+  }
 }
