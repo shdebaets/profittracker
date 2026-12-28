@@ -49,7 +49,8 @@ export function DeleteAccountForm({
             {renewing ? (
               <>
                 It keeps renewing until you cancel it.{" "}
-                <Link href="/crosslister/cancel" className="font-semibold underline">Cancel it first</Link>
+                <Link href="/crosslister/cancel" className="font-semibold underline app:hidden">Cancel it first</Link>
+                <span className="hidden app:inline">Cancel it first on the FlipLedger website.</span>
               </>
             ) : (
               "If you have one that renews, cancel it separately."

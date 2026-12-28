@@ -9,11 +9,19 @@ export function RecheckButton() {
   return (
     <form action={action} className="flex flex-col gap-2">
       <Button type="submit" variant="outline" className="h-12 rounded-2xl" disabled={pending}>
-        {pending ? "Checking…" : "I already bought it"}
+        {pending ? (
+          "Checking…"
+        ) : (
+          <>
+            <span className="app:hidden">I already bought it</span>
+            <span className="hidden app:inline">Check my membership again</span>
+          </>
+        )}
       </Button>
       {state.checked && !state.unlocked && !pending && (
         <p className="text-center text-sm text-muted-foreground">
-          Whop doesn&apos;t show a FlipLedger membership on this account yet. If you just paid, wait a minute and try again.
+          Whop doesn&apos;t show a FlipLedger membership on this account yet.
+          <span className="app:hidden"> If you just paid, wait a minute and try again.</span>
         </p>
       )}
     </form>

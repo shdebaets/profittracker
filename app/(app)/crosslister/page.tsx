@@ -68,14 +68,20 @@ export default async function CrosslisterPage({ searchParams }: PageProps<"/cros
           </>
         ) : (
           <>
-            {/* No self-serve checkout and no prices: account managers sell FlipLedger (tracker row 30, Nov 2026). */}
-            <p className="rounded-2xl bg-brand-soft px-4 py-3 text-sm">
+            {/* No self-serve checkout and no prices: account managers sell FlipLedger (tracker row 30, Nov 2026).
+                The phone app doesn't say how to buy at all (Apple 3.1.3(f): free companion to a paid web service). */}
+            <p className="rounded-2xl bg-brand-soft px-4 py-3 text-sm app:hidden">
               Your eMoney account manager sets up FlipLedger with you. To get access, reach out to your account manager or
               message in your ticket.
             </p>
+            <p className="hidden rounded-2xl bg-brand-soft px-4 py-3 text-sm app:block">
+              This account doesn&apos;t have an active FlipLedger membership, so it&apos;s view-only. You can still see and
+              export your history.
+            </p>
             {!billing.linked && clientId ? (
               <a href="/auth/whop/start" className="flex h-12 items-center justify-center rounded-2xl border font-semibold">
-                Already bought it? Connect your Whop account
+                <span className="app:hidden">Already bought it? Connect your Whop account</span>
+                <span className="hidden app:inline">Connect your Whop account</span>
               </a>
             ) : (
               <RecheckButton />
@@ -84,8 +90,9 @@ export default async function CrosslisterPage({ searchParams }: PageProps<"/cros
         )}
       </div>
 
+      {/* Plan, renewal, cancel and billing stay on the website; the phone app doesn't manage the membership. */}
       {billing.linked && billing.plan && (
-        <div className="flex flex-col gap-3 rounded-3xl border bg-card p-5 text-sm">
+        <div className="flex flex-col gap-3 rounded-3xl border bg-card p-5 text-sm app:hidden">
           <p className="font-semibold">Your plan</p>
           <p className="text-muted-foreground">
             {PLAN_LABEL[billing.plan]}
@@ -114,10 +121,10 @@ export default async function CrosslisterPage({ searchParams }: PageProps<"/cros
         </div>
       )}
       {billing.linked && billing.error && (
-        <p className="text-center text-sm text-muted-foreground">Couldn&apos;t load your plan from Whop right now. Try again in a minute.</p>
+        <p className="text-center text-sm text-muted-foreground app:hidden">Couldn&apos;t load your plan from Whop right now. Try again in a minute.</p>
       )}
 
-      <a href={MANAGE_BILLING_URL} target="_blank" rel="noreferrer" className="text-center text-sm text-muted-foreground underline">
+      <a href={MANAGE_BILLING_URL} target="_blank" rel="noreferrer" className="text-center text-sm text-muted-foreground underline app:hidden">
         Payment method and receipts on Whop
       </a>
     </>

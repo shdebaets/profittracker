@@ -3,6 +3,9 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Inside the phone app (data-app on <html>, set in app/layout.tsx). `app:hidden` hides web-only buying and
+   billing; `hidden app:block` shows the app's wording instead. See "Phone app" in CLAUDE.md. */
+@custom-variant app (&:where([data-app] *));
 
 @theme inline {
   --color-background: var(--background);

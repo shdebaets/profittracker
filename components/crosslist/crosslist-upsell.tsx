@@ -13,10 +13,12 @@ export function CrosslistUpsell({ compact = false, inSheet = false }: { compact?
           List on eBay, Facebook, Poshmark and Mercari from FlipLedger, and delist everywhere when something sells.
         </p>
       )}
+      <p className="hidden text-muted-foreground app:block">This account doesn&apos;t have an active FlipLedger membership.</p>
+      {/* The phone app never points people to a purchase (Apple 3.1.3(f)). */}
       <Link
         replace={inSheet}
         href="/crosslister"
-        className="flex h-11 items-center justify-center rounded-2xl bg-primary font-semibold text-primary-foreground"
+        className="flex h-11 items-center justify-center rounded-2xl bg-primary font-semibold text-primary-foreground app:hidden"
       >
         How to get access
       </Link>
