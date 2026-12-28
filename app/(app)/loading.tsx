@@ -13,6 +13,7 @@ const TITLES: Record<string, [title: string, subtitle: string]> = {
   "/inventory": ["Sales & Inventory", "Loading your items…"],
   "/settings": ["Settings", "Account, tax rates & preferences"],
   "/settings/delete-account": ["Delete account", "This can't be undone"],
+  "/settings/fix-sales": ["Fix past sales", "Fill in missing label costs and fees"],
   "/taxes": ["Taxes", "1099-K check, Schedule C and quarterly estimates"],
   "/lots": ["Lots", "What each lot cost and what it's brought back"],
 }
