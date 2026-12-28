@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils"
 import { ListingBadges } from "@/components/crosslist/listing-badges"
 import { GENERIC_ERROR } from "@/lib/errors"
 import { isPhone } from "@/lib/extension-status"
+import { marketplace } from "@/lib/marketplaces/registry"
+import { offerPriceHint } from "@/lib/sales/offer-hint"
 
 const noSubscribe = () => () => {}
 
@@ -36,6 +38,7 @@ export function ItemDetail({
   const [cost, setCost] = useState("")
   const [returning, setReturning] = useState(false)
   const sale = item.status === "sold" ? itemSale(item) : null
+  const offerSite = offerPriceHint(item)
 
   function run(fn: () => Promise<{ ok: boolean; error?: string }>, msg: string) {
     startTransition(async () => {
@@ -130,6 +133,14 @@ export function ItemDetail({
           </div>
         ))}
       </dl>
+      {offerSite && (
+        <p className="-mt-2 flex items-start gap-2 px-1 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1">
+            Sale price is the {marketplace(offerSite).label} listing price. If you accepted a lower offer, change it so fees and profit are right.
+          </span>
+          <button type="button" onClick={onEdit} className="shrink-0 font-semibold text-profit">Edit price</button>
+        </p>
+      )}
       {sale && !item.buyer_returned_at && <RefundForm item={item} onDone={onDone} />}
       {sale && <BuyerReturnForm item={item} onDone={onDone} />}
       {item.status === "returned" && (

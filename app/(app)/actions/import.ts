@@ -450,7 +450,8 @@ export async function recordSales(input: MarketplaceSale[]): Promise<Result<{ cr
         if (error) throw error
         await admin
           .from("marketplace_sales")
-          .update({ item_id: item.id })
+          // The page's price, so the item sheet can tell whether the seller has corrected it (row 368).
+          .update({ item_id: item.id, sale_cents: s.priceCents ?? null })
           .eq("marketplace", s.marketplace)
           .eq("external_line_id", saleLineId(s, userId))
           .eq("user_id", userId)

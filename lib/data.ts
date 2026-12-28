@@ -16,7 +16,7 @@ export { DEFAULT_SETTINGS }
 /** Every item, newest first. Signs only the cover photo; the item sheet signs the rest when it opens. */
 export async function getItems(): Promise<Item[]> {
   const { supabase } = await requireUser()
-  const rows = await allRows<Omit<Item, "photo_urls">>(() => supabase.from("items").select("*, listings:marketplace_listings(*)", { count: "exact" }))
+  const rows = await allRows<Omit<Item, "photo_urls">>(() => supabase.from("items").select("*, listings:marketplace_listings(*), sale_lines:marketplace_sales(marketplace, sale_cents)", { count: "exact" }))
   rows.sort((a, b) => b.seq - a.seq)
   const urls = await signPaths(supabase, rows.flatMap((r) => r.photo_paths?.slice(0, 1) ?? []))
   return rows.map((r) => ({ ...r, photo_urls: (r.photo_paths ?? []).slice(0, 1).map((p) => urls.get(p) ?? "") }))
@@ -61,7 +61,7 @@ export async function getItem(id: string): Promise<Item | null> {
   const { supabase } = await requireUser()
   const { data, error } = await supabase
     .from("items")
-    .select("*, listings:marketplace_listings(*)")
+    .select("*, listings:marketplace_listings(*), sale_lines:marketplace_sales(marketplace, sale_cents)")
     .eq("id", id)
     .maybeSingle()
   if (error) throw error
