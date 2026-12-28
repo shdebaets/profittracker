@@ -56,6 +56,9 @@ export type Item = {
   category: string | null
   /** The marketplace it sold on (null: in person, or unknown for old sales). */
   sold_on: MarketplaceId | null
+  /** Sale lines FlipLedger recorded for it (none when marked sold by hand), with the unit price it
+   *  recorded. Read by getItems for the offer-price hint (row 368). */
+  sale_lines?: { marketplace: MarketplaceId; sale_cents: number | null }[]
   /** When the seller shipped it (or handed it over). Null on a sold item = still to ship. */
   shipped_at: string | null
   /** Returned to the store (status "returned"): when, the refund the store gave (null = full refund,
