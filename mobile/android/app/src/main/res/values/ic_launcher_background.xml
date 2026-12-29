@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Icon tile, launch screen and app colours (scripts/brand-assets.mjs draws the icon on #060607). -->
+    <color name="ic_launcher_background">#060607</color>
+    <color name="app_background">#F6F5F2</color>
+    <color name="colorPrimary">#F5982A</color>
+    <color name="colorPrimaryDark">#060607</color>
+    <color name="colorAccent">#F5982A</color>
+</resources>
