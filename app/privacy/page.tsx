@@ -14,18 +14,37 @@ export default function PrivacyPage() {
       </Link>
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Privacy policy</h1>
-        <p className="text-muted-foreground">Last updated December 12, 2026</p>
+        <p className="text-muted-foreground">Last updated December 29, 2026</p>
       </div>
 
       <Section title="What FlipLedger stores">
         <p>FlipLedger keeps the records you enter so it can track your profit and your listings:</p>
         <ul className="list-disc pl-5">
-          <li>Your email address, to sign you in.</li>
+          <li>Your email address, and your Whop user ID and username, to sign you in and check your membership.</li>
           <li>Your items, photos, costs, sales, expenses and settings.</li>
           <li>Your marketplace listings: which sites an item is listed on, the listing links and prices.</li>
           <li>If you connect eBay, the access tokens eBay gives us, stored encrypted. We never see your eBay password.</li>
         </ul>
-        <p>Your data is private to your account. Other FlipLedger users can&apos;t see it.</p>
+        <p>
+          Your data is private to your account. Other FlipLedger users can&apos;t see it unless you choose to share it: joining the
+          leaderboard shows the name you pick and your totals, and posting to Discord is described below.
+        </p>
+      </Section>
+
+      {/* Matches lib/gps-trip.ts; the App Store and Google Play privacy answers rely on it. */}
+      <Section id="location" title="Location, for GPS mileage trips">
+        <p>
+          If you start a GPS trip on the Expenses page, FlipLedger uses your device&apos;s precise location to measure the miles you drive.
+          It asks for permission first, and only uses your location while a trip is running and FlipLedger is open, never in the background.
+        </p>
+        <p>
+          The distance is worked out on your device, and your route isn&apos;t saved. When you stop the trip, FlipLedger saves the miles,
+          date, purpose, and the start and end points (rounded to about 11 meters) to your mileage log. We don&apos;t use your location for
+          anything else or share it for advertising.
+        </p>
+        <p>
+          You can turn location off in your device&apos;s settings and type trips in yourself, and you can delete any saved trip.
+        </p>
       </Section>
 
       <Section title="The FlipLedger Lister Chrome extension">
@@ -39,12 +58,25 @@ export default function PrivacyPage() {
         <p>It never reads or stores your marketplace passwords, messages, or your browsing on other sites, and it doesn&apos;t track you.</p>
       </Section>
 
-      <Section title="Who we share it with">
-        <p>
-          We don&apos;t sell your data or use it for advertising. It&apos;s stored with our hosting providers (Supabase for the database and
-          photos, Vercel for the app), who process it only to run FlipLedger. When you list on eBay, the listing details and photos you
-          choose are sent to eBay.
-        </p>
+      {/* Every outside service that gets member data. Add a new one here in the same PR. */}
+      <Section id="sharing" title="Who we share it with">
+        <p>We don&apos;t sell your data or use it for advertising. We share only what each of these services needs to do its part:</p>
+        <ul className="list-disc pl-5">
+          <li><b>Supabase</b> and <b>Vercel</b> host FlipLedger: the database and photos, and the app.</li>
+          <li><b>Whop</b> signs you in and tells us whether your membership is active. We never see your Whop password.</li>
+          <li>
+            <b>Anthropic</b> (the Claude AI) gets the item photos and title when you ask FlipLedger to write a listing, the photo when you
+            look up a product by picture, and product names and marketplace listing titles to match prices and estimate package sizes. We
+            don&apos;t send your name or email with them.
+          </li>
+          <li><b>eBay</b> gets the listing details and photos you choose to list, and product searches when you check prices.</li>
+          <li><b>OpenWeb Ninja</b> gets product searches, to find sold prices. They don&apos;t include anything about you.</li>
+          <li><b>Resend</b> delivers our emails, so it gets your email address and what the email says, such as your weekly recap.</li>
+          <li>
+            <b>Discord</b> gets your sale (item, photo, price, the name you picked, and your profit if you allow it) or your win card, only if
+            you turn on sale posts or tap to post a win. People in that Discord server can see it.
+          </li>
+        </ul>
       </Section>
 
       {/* Google Play links to #delete-account as the app's account deletion page. */}
