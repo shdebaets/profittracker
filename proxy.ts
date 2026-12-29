@@ -5,7 +5,7 @@ import { canonicalRedirect } from "@/lib/canonical-host"
 
 // Machine endpoints authenticate themselves (CRON_SECRET / eBay signature / signed photo links).
 // The eBay callback checks the user itself: from the phone app it arrives without a session.
-const PUBLIC_PATHS = ["/login", "/privacy", "/extension", "/auth", "/api/cron", "/api/marketplaces/ebay/account-deletion", "/api/marketplaces/ebay/callback", "/api/p", "/api/email/unsubscribe", "/api/extension-connect"]
+const PUBLIC_PATHS = ["/login", "/privacy", "/support", "/extension", "/auth", "/api/cron", "/api/marketplaces/ebay/account-deletion", "/api/marketplaces/ebay/callback", "/api/p", "/api/email/unsubscribe", "/api/extension-connect"]
 
 export async function proxy(request: NextRequest) {
   const canonical = canonicalRedirect(request.nextUrl, request.headers.get("host"), process.env.CANONICAL_HOST, process.env.VERCEL_ENV)
