@@ -1,4 +1,5 @@
 // Whop settings, read from the environment on each call so tests and preview deploys can change them.
+import { reviewEmail } from "@/lib/auth/review-login"
 
 const list = (v: string | undefined) =>
   (v ?? "")
@@ -26,8 +27,8 @@ export function whopConfig() {
      * There is no self-serve checkout: account managers sell FlipLedger and no price shows in the app (row 30, Nov 2026).
      */
     annualPlanId: process.env.WHOP_CROSSLIST_ANNUAL_PLAN_ID?.trim() ?? "",
-    /** Emails that always get cross-listing, lowercased. */
-    freeEmails: list(process.env.FLIPLEDGER_FREE_EMAILS).map((e) => e.toLowerCase()),
+    /** Emails that always get cross-listing, lowercased. The app stores' reviewer account is one of them. */
+    freeEmails: [...list(process.env.FLIPLEDGER_FREE_EMAILS).map((e) => e.toLowerCase()), reviewEmail()].filter(Boolean),
     /** Email/password and magic-link login: on for local QA, or until Whop sign-in is configured. */
     emailLogin: process.env.ALLOW_EMAIL_LOGIN === "1" || !clientId,
   }

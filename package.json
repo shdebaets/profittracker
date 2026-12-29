@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "db:migrate": "node scripts/migrate.mjs",
+    "review:data": "node scripts/review-sample-data.mjs",
     "pack:extension": "node scripts/pack-extension.mjs"
   },
   "dependencies": {
