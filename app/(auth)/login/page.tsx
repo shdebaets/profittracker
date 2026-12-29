@@ -1,4 +1,6 @@
+import Link from "next/link"
 import { Logo, Wordmark } from "@/components/logo"
+import { reviewEmail } from "@/lib/auth/review-login"
 import { whopConfig } from "@/lib/whop/config"
 import { LoginForm } from "./login-form"
 import { WhopLink } from "./whop-link"
@@ -48,6 +50,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         {message && <p className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{message}</p>}
         {clientId && <WhopLink />}
         {emailLogin && <LoginForm />}
+        {/* Reviewers have no address bar in the phone app, so it needs a link; the website doesn't show it. */}
+        {reviewEmail() && (
+          <Link href="/login/review" className="hidden self-center p-3 text-xs text-muted-foreground underline app:block">
+            App reviewer sign-in
+          </Link>
+        )}
       </main>
     </div>
   )

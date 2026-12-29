@@ -43,6 +43,30 @@ Change `server.url` to `http://localhost:3000` and add `"cleartext": true` in
 build for the simulator. `npx cap sync ios` puts the live address back. Whop refuses localhost as a
 return address, so test a real Whop login on the deployed site.
 
+## Reviewer login for the App Store and Google Play
+
+1. Merge and deploy, then set `REVIEW_LOGIN_EMAIL` in Vercel (Production) and redeploy. The email needs
+   "review" before the @, e.g. a `+review` address you control.
+2. Supabase → Authentication → Users → Add user: that email, a strong password, Auto Confirm on.
+   The Email provider must be on, with new sign-ups as they are.
+3. `npm run review:data` fills the account. It asks for the project URL, publishable key, email and
+   password, and erases what was in the account. Run it before each submission.
+4. In the phone app, tap **App reviewer sign-in** under the Whop button and check the login works.
+5. Enter the email and password in App Store Connect (App Review → Sign-in required) and Play Console
+   (App content → App access). Never put the password in this repo.
+
+If a reviewer tests Settings → Delete account, the login is gone: repeat steps 2 and 3.
+To switch it off, remove `REVIEW_LOGIN_EMAIL` and redeploy.
+
+Notes to paste for reviewers:
+
+> FlipLedger is a free companion app for existing FlipLedger members. Members sign in with Whop, our
+> membership system. Whop can email a one-time code, so we made a separate login for review: on the
+> sign-in screen, tap "App reviewer sign-in" below the Whop button, then use the email and password
+> provided. The account has full access and contains sample data. Nothing is sold in the app.
+> To test account deletion: Settings → Delete account. This permanently removes the review account,
+> so please test it last.
+
 ## Known limits
 
 - Web push doesn't run inside the app's web view. Recap emails still go out; native push would
