@@ -22,7 +22,7 @@ npm install
 npx cap add android    # first time only
 npx cap sync
 npx cap open ios       # Xcode: team is FireFly Flips, LLC (see CLAUDE.md for the TestFlight upload)
-npx cap open android   # Android Studio: Run / Build > Generate Signed Bundle
+npx cap open android   # Android Studio: Run. Signed Google Play build: `./gradlew bundleRelease` (see CLAUDE.md)
 ```
 
 Accounts: Apple Developer Program ($99/year) and Google Play Console ($25 once).
