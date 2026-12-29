@@ -31,7 +31,7 @@ Accounts: Apple Developer Program ($99/year) and Google Play Console ($25 once).
 
 - iOS (done, in `ios/App/App`): camera, location and save-to-Photos reasons in `Info.plist`; the
   sign-in window plugin `AuthSessionPlugin.swift`, registered by `AppViewController`.
-- Android (`android/app/src/main`, built and run in an emulator Dec 28 2026): camera and location permissions in
+- Android (`android/app/src/main`, built and checked signed in on an emulator Dec 29 2026): camera and location permissions in
   `AndroidManifest.xml`, an intent filter for `com.emoneydeals.flipledger://`, and the sign-in window plugin
   `AuthSessionPlugin.java` (Chrome Auth Tab, Custom Tab fallback), registered in `MainActivity`, which also
   keeps the launch screen up until the first page loads. Build with JDK 21 (`brew install openjdk@21`; Android Studio's bundled JDK is 25, which Gradle 8.14 can't run): `cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew assembleDebug`.
