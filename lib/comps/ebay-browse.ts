@@ -3,6 +3,7 @@
 import "server-only"
 import { ebayFetch } from "@/lib/marketplaces/ebay/client"
 import { getAppToken } from "@/lib/marketplaces/ebay/oauth"
+import { countSearch } from "./ebay-budget"
 import type { ActiveComp } from "./stats"
 
 type Summary = {
@@ -30,6 +31,7 @@ export async function searchActive(input: { gtin?: string; q?: string }): Promis
   const params = new URLSearchParams({ limit: "200", filter: "buyingOptions:{FIXED_PRICE|AUCTION},deliveryCountry:US,priceCurrency:USD" })
   if (input.gtin) params.set("gtin", input.gtin)
   else params.set("q", (input.q ?? "").slice(0, 100))
+  await countSearch()
   const res = await ebayFetch<{ itemSummaries?: Summary[]; total?: number }>(token, `/buy/browse/v1/item_summary/search?${params}`)
   const items = res.itemSummaries ?? []
   const comps: ActiveComp[] = items

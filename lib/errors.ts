@@ -62,6 +62,8 @@ function fromEbay(e: Obj): string {
   if (status === 401 || ids.includes(1001) || /invalid_grant|refresh token|access token/i.test(text)) return RECONNECT_EBAY
   // Trading API 518: the whole app used up its calls for the day.
   if (ids.includes(518) || /usage limit/i.test(text)) return "FlipLedger has reached eBay's limit for today. Try again tomorrow."
+  // 2001 on a 429: the day's calls for this eBay API are used up (they come back at midnight Pacific).
+  if (status === 429 && ids.includes(2001)) return "FlipLedger has reached eBay's limit for today. Try again after 3 AM Eastern."
   if (status === 429) return "eBay is busy right now. Wait a minute and try again."
   if (status >= 500 || ids.includes(25001)) return "eBay is having trouble right now. Try again in a few minutes."
   if (/^promoted listing:/i.test(str(e.message))) {

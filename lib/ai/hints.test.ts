@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { aiHintsFrom, ebayCategoryQuery, prefillAspects, readHints } from "./hints"
+import { aiHintsFrom, draftSize, ebayCategoryQuery, prefillAspects, readHints } from "./hints"
 import type { ListingDraft } from "./listing"
 
 describe("ebayCategoryQuery", () => {
@@ -46,5 +46,24 @@ describe("hints", () => {
   it("reads stored hints defensively", () => {
     expect(readHints(null)).toBeNull()
     expect(readHints({ mercariCategory: ["A", 3], specifics: [{ name: "x" }] })).toMatchObject({ mercariCategory: ["A"], specifics: [] })
+  })
+})
+
+describe("size from a draft", () => {
+  const d = (size: string | null, specifics: Record<string, string> = {}, needs_size = false) =>
+    ({
+      size, needs_size, category: "", price_note: "", facebook_title: "", mercari_category: [], poshmark_category: [],
+      item_specifics: Object.entries(specifics).map(([name, value]) => ({ name, value })),
+    }) as unknown as ListingDraft
+  it("uses the size field, else a size the AI only put in the item specifics", () => {
+    expect(draftSize(d("L", { Size: "XL" }))).toBe("L")
+    expect(draftSize(d(null, { "US Shoe Size": "10.5" }))).toBe("10.5")
+    expect(draftSize(d("N/A", { Color: "Blue", "Size Type": "Regular" }))).toBe("")
+  })
+  it("says why a size is missing, and keeps that when read back from the item", () => {
+    expect(aiHintsFrom(d("L")).sizeNote).toBeUndefined()
+    expect(aiHintsFrom(d(null, {}, true)).sizeNote).toBe("unread")
+    expect(readHints(aiHintsFrom(d(null)))?.sizeNote).toBe("none")
+    expect(readHints({ category: "Toys" })?.sizeNote).toBeUndefined()
   })
 })

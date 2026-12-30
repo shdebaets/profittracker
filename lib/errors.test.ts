@@ -44,6 +44,7 @@ describe("friendlyError", () => {
     it("auth, rate limit, outage", () => {
       expect(friendlyError(ebay(401, "Invalid access token", 1001))).toMatch(/Reconnect eBay/)
       expect(friendlyError(ebay(429, "Too many requests"))).toMatch(/busy/)
+      expect(friendlyError(ebay(429, "The request limit has been reached for the resource.", 2001))).toMatch(/limit for today.*3 AM Eastern/)
       expect(friendlyError(ebay(500, "System error", 25001))).toMatch(/trouble/)
     })
     it("listing problems point at the fix", () => {
