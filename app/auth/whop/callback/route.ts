@@ -5,11 +5,14 @@ import { reportError } from "@/lib/errors"
 import { hasCrosslistAccess } from "@/lib/whop/access"
 import { whopConfig } from "@/lib/whop/config"
 import { CALLBACK_PATH, WHOP_COOKIE, decodePkce, exchangeCode, getUserInfo } from "@/lib/whop/oauth"
+import { RepeatedCallbackError, oncePerCode } from "@/lib/whop/once"
 import { createClient } from "@/lib/supabase/server"
 import { WhopSignInError, linkWhopToCurrentUser, signInWithWhopUser, whopUserToken } from "@/lib/whop/signin"
 
 // Relative Location so the redirect works from any host.
 const go = (location: string) => new NextResponse(null, { status: 303, headers: { Location: location } })
+
+const errorCode = (e: unknown) => (e instanceof WhopSignInError || e instanceof RepeatedCallbackError ? e.code : "whop")
 
 /** Whop sends the user back here with ?code&state after they approve. */
 export async function GET(request: NextRequest) {
@@ -40,20 +43,31 @@ export async function GET(request: NextRequest) {
   try {
     const { clientId } = whopConfig()
     const redirectUri = new URL(CALLBACK_PATH, request.nextUrl.origin).toString()
-    const token = await exchangeCode(clientId, redirectUri, code, pkce.verifier)
-    const info = await getUserInfo(token)
-    if (app) {
-      const { userId, email, tokenHash } = await whopUserToken(info)
-      await hasCrosslistAccess(userId, email, true)
-      return go(appReturnUrl("whop", { code: sealSignIn(tokenHash, app) }))
-    }
+    // Android can load this link twice (lib/whop/once.ts); the repeat reuses the first one's answer.
+    // For the app that's the finished address, because making a second one-time token cancels the first.
+    let repeat = true
+    const { info, appUrl } = await oncePerCode(
+      code,
+      pkce.verifier,
+      async () => {
+        repeat = false
+        const info = await getUserInfo(await exchangeCode(clientId, redirectUri, code, pkce.verifier))
+        if (!app) return { info, appUrl: null }
+        const { userId, email, tokenHash } = await whopUserToken(info)
+        await hasCrosslistAccess(userId, email, true)
+        return { info, appUrl: appReturnUrl("whop", { code: sealSignIn(tokenHash, app) }) }
+      },
+      errorCode,
+    )
+    if (appUrl) return go(appUrl)
     const linked = current ? await linkWhopToCurrentUser(info, current) : null
     const { userId, email } = linked ?? (await signInWithWhopUser(info))
     // Refresh the Cross-Lister answer now so a fresh purchase shows up right away.
     await hasCrosslistAccess(userId, email, true)
-    return go(linked ? "/crosslister" : "/")
+    // On a repeat, "already signed in" is usually the first load's own sign-in, so go home.
+    return go(linked && !repeat ? "/crosslister" : "/")
   } catch (e) {
     reportError(e, "whop sign-in")
-    return failTo(e instanceof WhopSignInError ? e.code : "whop")
+    return failTo(errorCode(e))
   }
 }

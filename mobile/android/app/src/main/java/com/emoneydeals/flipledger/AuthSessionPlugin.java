@@ -6,6 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.browser.auth.AuthTabIntent;
+import androidx.browser.customtabs.CustomTabsClient;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -44,7 +45,12 @@ public class AuthSessionPlugin extends Plugin {
         getActivity()
             .runOnUiThread(() -> {
                 try {
-                    new AuthTabIntent.Builder().build().launch(launcher, Uri.parse(url), scheme);
+                    AuthTabIntent tab = new AuthTabIntent.Builder().build();
+                    // Name the browser. Otherwise Android can hand our own sign-in address to the
+                    // FlipLedger web app when that's installed too, or ask which one to open.
+                    String browser = CustomTabsClient.getPackageName(getContext(), null);
+                    if (browser != null) tab.intent.setPackage(browser);
+                    tab.launch(launcher, Uri.parse(url), scheme);
                 } catch (Exception e) {
                     fail("Couldn't open the sign-in window");
                 }
