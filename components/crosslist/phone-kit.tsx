@@ -1,12 +1,16 @@
 "use client"
 
-import { Check, Copy, ExternalLink, Images, Loader2 } from "lucide-react"
+import { Check, Copy, ExternalLink, Images, Loader2, Wand2 } from "lucide-react"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { markAssistedListed } from "@/app/(app)/actions/crosslist"
+import { useAppLister } from "@/components/crosslist/app-lister-provider"
 import { copy, listingText, photoHint, useListingPhotos, type Draft } from "@/components/crosslist/listing-copy"
 import { readSheetStore, writeSheetStore } from "@/components/entry/sheet-storage"
 import { TextInput } from "@/components/fields"
+import { listInApp } from "@/lib/app-lister"
+import { isAppListerSite } from "@/lib/crosslist/app-lister-sites"
+import type { ExtListing } from "@/lib/extension"
 import type { AiHints } from "@/lib/ai/hints"
 import { GENERIC_ERROR } from "@/lib/errors"
 import { ITEM_CONDITIONS, type Marketplace } from "@/lib/marketplaces/registry"
@@ -25,16 +29,19 @@ const readDone = (itemId: string, site: string): Step[] => {
 
 /**
  * Posting to a site by hand from a phone (tracker row 292): save the photos, copy each field, open
- * the site, mark it listed. The extension's auto-fill can't run on phones.
+ * the site, mark it listed. The extension can't run on phones, but in the phone app testers get its
+ * auto-fill in a window inside FlipLedger (lib/app-lister.ts) above these steps.
  */
 export function PhoneKit({
-  item, m, draft, saveDraft, hints, onListed,
+  item, m, draft, saveDraft, hints, fillWith, onListed,
 }: {
   item: Item
   m: Marketplace
   draft: Draft
   saveDraft: () => Promise<boolean>
   hints: AiHints | null
+  /** What the in-app window fills the site's form with. */
+  fillWith: () => ExtListing
   onListed: () => void
 }) {
   const photos = item.photo_urls.slice(0, m.photoLimit)
@@ -65,6 +72,30 @@ export function PhoneKit({
     })
   }
 
+  const appLister = useAppLister()
+  const site = appLister && isAppListerSite(m.id) ? m.id : null
+  function fillInApp() {
+    if (!site) return
+    if (!draft.title.trim()) return void toast.error("Add a title first")
+    start(async () => {
+      try {
+        if (!(await saveDraft())) return
+        const res = await listInApp(site, fillWith())
+        if (!res.ok) {
+          if (res.error) toast.error(res.error)
+          else if (res.filled) toast.message(`If you published it on ${m.short}, add its link in step 4.`, { duration: 10_000 })
+          return
+        }
+        const saved = await markAssistedListed(item.id, { marketplace: m.id, url: res.url, priceCents: draft.price ? toCents(draft.price) : null })
+        if (!saved.ok) return void toast.error(saved.error)
+        toast.success(`Listed on ${m.short}`)
+        onListed()
+      } catch {
+        toast.error(GENERIC_ERROR)
+      }
+    })
+  }
+
   const price = toCents(draft.price)
   const fields: { step: Step; label: string; show: string; text: string }[] = [
     { step: "title", label: "Title", show: draft.title, text: draft.title },
@@ -80,6 +111,19 @@ export function PhoneKit({
   ].filter(Boolean) as [string, string][]
 
   return (
+    <>
+    {site && (
+      <div className="flex flex-col gap-2">
+        <button type="button" disabled={pending} onClick={fillInApp} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-ink font-bold text-white disabled:opacity-60">
+          {pending ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />} Fill it in on {m.short}
+        </button>
+        <p className="text-xs text-muted-foreground">
+          Opens {m.label} here and fills in your photos and details. You check it and publish it. The first time, sign in with your {m.label} email
+          and password; Google, Apple and Facebook sign-in may not work in this window.
+        </p>
+        <p className="pt-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">Or do it by hand</p>
+      </div>
+    )}
     <ol className="flex flex-col gap-4">
       <StepRow n={1} title="Save the photos" done={done.includes("photos")}>
         <button
@@ -147,6 +191,7 @@ export function PhoneKit({
         </p>
       </StepRow>
     </ol>
+    </>
   )
 }
 

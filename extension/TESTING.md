@@ -97,3 +97,15 @@ Delete every test listing on each site, then delete the test items in FlipLedger
 ## What to send back
 
 For each site, send which checkboxes failed and a screenshot of the FlipLedger panel on that site's form, especially the **Your turn** list. If something errors, a screenshot of the error is enough.
+
+## In the phone app (Poshmark and Mercari)
+
+The app runs this same code in a window inside FlipLedger (`lib/app-lister.ts`), for the emails in `APP_LISTER_EMAILS`. On a real phone, with a real seller account:
+
+1. Item → Cross-list → Poshmark → **Fill it in on Posh**. Sign in with email and password.
+2. After sign-in you should land on the listing form, or see "Open the form".
+3. Check that photos, title, description, brand, category, size, condition and prices are filled. "Hide" shrinks the FlipLedger panel.
+4. Publish. The window should close by itself, and the item should show as listed with the right link.
+5. Do it again: you should still be signed in.
+6. Close the window halfway: nothing should be marked listed.
+7. Repeat for Mercari. Note any field the panel lists under "Your turn" that was on the page.

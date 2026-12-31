@@ -7,9 +7,9 @@
 
 import { collectSoldPage, ebaySoldUrl, type CollectedSold } from "@/lib/comps/collect-sold"
 
-type Handle = { remove: () => Promise<void> }
-type InAppBrowser = {
-  openWebView(o: { url: string; hidden?: boolean; title?: string; isPresentAfterPageLoad?: boolean }): Promise<{ id: string }>
+export type Handle = { remove: () => Promise<void> }
+export type InAppBrowser = {
+  openWebView(o: { url: string; hidden?: boolean; title?: string; isPresentAfterPageLoad?: boolean; preventDeeplink?: boolean; enabledSafeBottomMargin?: boolean }): Promise<{ id: string }>
   executeScript(o: { code: string; id?: string }): Promise<void>
   show(o?: { id?: string }): Promise<void>
   close(o?: { id?: string }): Promise<void>
@@ -20,14 +20,15 @@ type InAppBrowser = {
 
 type CapacitorGlobal = { isNativePlatform?: () => boolean; Plugins?: { InAppBrowser?: InAppBrowser } }
 
-function plugin(): InAppBrowser | null {
+/** The app's in-app browser windows, or null outside the app. Also used by lib/app-lister.ts. */
+export function inAppBrowser(): InAppBrowser | null {
   if (typeof window === "undefined") return null
   const cap = (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor
   return cap?.isNativePlatform?.() ? (cap.Plugins?.InAppBrowser ?? null) : null
 }
 
 /** True inside the FlipLedger phone app (with the eBay window plugin). */
-export const inPhoneApp = () => !!plugin()
+export const inPhoneApp = () => !!inAppBrowser()
 
 /** Runs in eBay's page: collect the sold cards and send them back to the app. */
 const PAGE_SCRIPT = `(() => {
@@ -46,7 +47,7 @@ export type SoldRead = { ok: true; rows: CollectedSold[]; total: number | null }
  * is shown so the member can finish it; the read then runs again on the next page load.
  */
 export async function readSoldInApp(phrase: string): Promise<SoldRead> {
-  const iab = plugin()
+  const iab = inAppBrowser()
   if (!iab) return { ok: false, error: "Open this in the FlipLedger app to read eBay sold prices." }
   const { id } = await iab.openWebView({ url: ebaySoldUrl(phrase), hidden: true, title: "eBay" })
   const handles: Handle[] = []
@@ -91,7 +92,7 @@ export async function readSoldInApp(phrase: string): Promise<SoldRead> {
 
 /** Opens eBay's sign-in in the app's eBay window (kept between reads), for Settings. */
 export async function signInToEbayInApp(): Promise<void> {
-  const iab = plugin()
+  const iab = inAppBrowser()
   if (!iab) return
   await iab.openWebView({ url: "https://signin.ebay.com/", title: "Sign in to eBay" })
 }

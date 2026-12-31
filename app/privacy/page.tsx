@@ -14,7 +14,7 @@ export default function PrivacyPage() {
       </Link>
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Privacy policy</h1>
-        <p className="text-muted-foreground">Last updated December 29, 2026</p>
+        <p className="text-muted-foreground">Last updated December 31, 2026</p>
       </div>
 
       <Section title="What FlipLedger stores">
@@ -56,6 +56,14 @@ export default function PrivacyPage() {
           <li>Saves its in-progress tasks in your browser and deletes them when they finish.</li>
         </ul>
         <p>It never reads or stores your marketplace passwords, messages, or your browsing on other sites, and it doesn&apos;t track you.</p>
+      </Section>
+
+      <Section title="Listing on Poshmark and Mercari in the phone app">
+        <p>
+          If this is turned on for your account, the app can open Poshmark or Mercari in a window inside FlipLedger and fill in your listing with the
+          details and photos you saved. You sign in to the marketplace yourself, and that sign-in stays on your phone: FlipLedger never reads or stores
+          your marketplace password. You publish the listing, and FlipLedger saves its link.
+        </p>
       </Section>
 
       {/* Every outside service that gets member data. Add a new one here in the same PR. */}

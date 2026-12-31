@@ -66,9 +66,12 @@
     return FL.norm(el.value ?? el.textContent).length > 0 || value === ""
   }
 
-  async function dataUrlToFile(dataUrl, i) {
-    const blob = await (await fetch(dataUrl)).blob()
-    return new File([blob], `photo-${i + 1}.jpg`, { type: blob.type || "image/jpeg" })
+  /** Decoded by hand: fetching a data: link is refused by pages whose content policy does not allow it. */
+  function dataUrlToFile(dataUrl, i) {
+    const comma = dataUrl.indexOf(",")
+    const type = /^data:([^;,]+)/.exec(dataUrl)?.[1] || "image/jpeg"
+    const bytes = Uint8Array.from(atob(dataUrl.slice(comma + 1)), (c) => c.charCodeAt(0))
+    return new File([bytes], `photo-${i + 1}.jpg`, { type })
   }
 
   async function setPhotos(dataUrls) {
@@ -77,7 +80,7 @@
     if (!input) return false
     const dt = new DataTransfer()
     const files = input.multiple === false ? dataUrls.slice(0, 1) : dataUrls
-    for (const [i, u] of files.entries()) dt.items.add(await dataUrlToFile(u, i))
+    for (const [i, u] of files.entries()) dt.items.add(dataUrlToFile(u, i))
     input.files = dt.files
     input.dispatchEvent(new Event("change", { bubbles: true }))
     return true
@@ -219,39 +222,53 @@
 
   // ---------- floating FlipLedger panel (shadow DOM, so the site's CSS can't touch it) ----------
 
+  // Built with DOM calls, not innerHTML: pages that enforce Trusted Types refuse innerHTML, and in the
+  // phone app this code runs under the page's own rules (extension content scripts don't).
+  const PANEL_CSS = `
+    .box{font:14px/1.4 -apple-system,system-ui,sans-serif;background:#1c1917;color:#fafaf9;border-radius:16px;
+      padding:14px 16px;width:300px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+    .t{flex:1;font-weight:700;color:#f59e0b} ul{margin:0;padding-left:18px} li{margin:2px 0}
+    .row{display:flex;gap:8px;margin-top:10px}
+    button{flex:1;border:0;border-radius:10px;padding:8px 10px;font:inherit;font-weight:700;cursor:pointer}
+    .p{background:#16a34a;color:#fff} .s{background:#44403c;color:#fafaf9}
+    .min{display:none;flex:none;background:none;color:#d6d3d1;padding:4px 0 4px 12px;min-height:32px}
+    @media (max-width:640px){
+      .box{width:auto;padding:10px 14px} ul{max-height:26vh;overflow-y:auto} .row button{min-height:44px}
+      .min{display:block} .box.small ul,.box.small .row{display:none} .box.small .head{margin-bottom:0}
+    }`
+  const node = (tag, className, textContent) => {
+    const el = document.createElement(tag)
+    if (className) el.className = className
+    if (textContent != null) el.textContent = textContent
+    return el
+  }
+
   let panelRoot = null
   function panel({ title, lines = [], buttons = [] }) {
     if (!panelRoot) {
       const host = document.createElement("div")
-      host.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647"
+      // On a phone it spans the bottom of the screen; "Hide" shrinks it to its title so the form shows.
+      const phone = window.matchMedia("(max-width:640px)").matches
+      host.style.cssText = `position:fixed;right:${phone ? "8px;left:8px" : "16px"};bottom:${phone ? "calc(8px + env(safe-area-inset-bottom))" : "16px"};z-index:2147483647`
       panelRoot = host.attachShadow({ mode: "open" })
       document.documentElement.appendChild(host)
     }
-    panelRoot.innerHTML = `
-      <style>
-        .box{font:14px/1.4 -apple-system,system-ui,sans-serif;background:#1c1917;color:#fafaf9;border-radius:16px;
-          padding:14px 16px;width:300px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-        .t{font-weight:700;margin-bottom:6px;color:#f59e0b} ul{margin:0;padding-left:18px} li{margin:2px 0}
-        .row{display:flex;gap:8px;margin-top:10px}
-        button{flex:1;border:0;border-radius:10px;padding:8px 10px;font-weight:700;cursor:pointer}
-        .p{background:#16a34a;color:#fff} .s{background:#44403c;color:#fafaf9}
-      </style>
-      <div class="box"><div class="t"></div><ul></ul><div class="row"></div></div>`
-    panelRoot.querySelector(".t").textContent = `FlipLedger · ${title}`
-    const ul = panelRoot.querySelector("ul")
-    for (const l of lines) {
-      const li = document.createElement("li")
-      li.textContent = l
-      ul.appendChild(li)
-    }
-    const row = panelRoot.querySelector(".row")
+    const box = node("div", "box")
+    const head = node("div", "head")
+    const min = node("button", "min", "Hide")
+    min.onclick = () => (min.textContent = box.classList.toggle("small") ? "Show" : "Hide")
+    head.append(node("div", "t", `FlipLedger · ${title}`), min)
+    const ul = node("ul")
+    ul.append(...lines.map((l) => node("li", "", l)))
+    const row = node("div", "row")
     for (const b of buttons) {
-      const el = document.createElement("button")
-      el.textContent = b.label
-      el.className = b.primary ? "p" : "s"
+      const el = node("button", b.primary ? "p" : "s", b.label)
       el.onclick = b.onClick
-      row.appendChild(el)
+      row.append(el)
     }
+    box.append(head, ul, row)
+    panelRoot.replaceChildren(node("style", "", PANEL_CSS), box)
   }
   function closePanel() {
     panelRoot?.host.remove()
