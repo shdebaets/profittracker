@@ -11,6 +11,18 @@ export type AiHints = {
   mercariCategory: string[]
   poshmarkCategory: string[]
   facebookTitle: string
+  /** The item takes a size but the photos didn't show it / it has no size. Missing on older drafts. */
+  sizeNote?: "unread" | "none"
+}
+
+/** Item specifics that are the item's size under another name. */
+const SIZE_NAMES = ["size", "us shoe size", "shoe size", "ring size", "hat size", "bedding size", "screen size", "volume"]
+const NO_SIZE = /^(n\/?a|none|null|unknown|not (visible|shown|applicable|specified)|does not apply)\.?$/i
+
+/** The size from an AI draft: its size field, else a size it only put in the item specifics. "" when there's none. */
+export function draftSize(d: Pick<ListingDraft, "size" | "item_specifics">): string {
+  const specific = (name: string) => d.item_specifics.find((s) => norm(s.name) === name)?.value
+  return [d.size, ...SIZE_NAMES.map(specific)].map((v) => (v ?? "").trim()).find((v) => v && !NO_SIZE.test(v))?.slice(0, 40) ?? ""
 }
 
 const clean = (path: string[]) => path.map((x) => x.trim()).filter(Boolean).slice(0, 5)
@@ -23,6 +35,7 @@ export function aiHintsFrom(d: ListingDraft): AiHints {
     mercariCategory: clean(d.mercari_category),
     poshmarkCategory: clean(d.poshmark_category),
     facebookTitle: d.facebook_title.trim().slice(0, 99),
+    ...(!draftSize(d) && { sizeNote: d.needs_size ? "unread" : "none" }),
   }
 }
 
@@ -73,5 +86,6 @@ export function readHints(raw: unknown): AiHints | null {
     mercariCategory: strs(h.mercariCategory),
     poshmarkCategory: strs(h.poshmarkCategory),
     facebookTitle: typeof h.facebookTitle === "string" ? h.facebookTitle : "",
+    ...((h.sizeNote === "unread" || h.sizeNote === "none") && { sizeNote: h.sizeNote }),
   }
 }

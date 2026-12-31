@@ -12,7 +12,7 @@ import { FieldLabel, MoneyInput, NativeSelect, TextInput } from "@/components/fi
 import type { Draft } from "@/components/crosslist/listing-copy"
 import { ITEM_CONDITIONS, type ItemCondition } from "@/lib/marketplaces/registry"
 import { centsToInput, toCents } from "@/lib/money"
-import { aiHintsFrom, readHints, type AiHints } from "@/lib/ai/hints"
+import { aiHintsFrom, draftSize, readHints, type AiHints } from "@/lib/ai/hints"
 import type { Item } from "@/lib/types"
 
 const draftFrom = (i: Item): Draft => ({
@@ -59,7 +59,7 @@ export function useListingDraft(item: Item) {
         description: d.description || cur.description,
         condition: (d.condition as ItemCondition | null) ?? cur.condition,
         brand: d.brand ?? cur.brand,
-        size: d.size ?? cur.size,
+        size: draftSize(d) || cur.size,
         price: d.suggested_price_usd != null ? d.suggested_price_usd.toFixed(2) : cur.price,
       }))
       setAi(aiHintsFrom(d))
@@ -150,6 +150,11 @@ export function UniversalForm({ form, wide = false }: { form: ListingDraft; wide
           <div>
             <FieldLabel htmlFor="xl-size">Size</FieldLabel>
             <TextInput id="xl-size" value={draft.size} onChange={(e) => set("size", e.target.value)} />
+            {ai?.sizeNote && !draft.size.trim() && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {ai.sizeNote === "unread" ? "The AI couldn't read a size in the photos. Check the tag." : "No size needed for this item."}
+              </p>
+            )}
           </div>
         </div>
       </div>

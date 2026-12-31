@@ -6,6 +6,7 @@ import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { pushToUser } from "@/lib/push/send"
 import { trackedPush } from "@/lib/push/comp-messages"
+import { backgroundBudget } from "./ebay-budget"
 import { isPick, lookupComps } from "./lookup"
 import { soldDailyLimit, soldMonthlyLimit, soldRequestsToday } from "./sold-api"
 import type { CompStats } from "./stats"
@@ -53,6 +54,8 @@ export async function refreshTrackedProducts(
       skipped++
       continue
     }
+    // Up to 11 eBay searches a product: leave the ones kept for members' own searches alone.
+    if ((await backgroundBudget()) < 11) return { checked, alerts, skipped, stoppedBy: "budget" }
     if ((await soldRequestsToday()) >= budget) return { checked, alerts, skipped, stoppedBy: "budget" }
     perUser.set(t.user_id, (perUser.get(t.user_id) ?? 0) + 1)
     try {

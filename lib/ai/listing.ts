@@ -13,6 +13,8 @@ export const listingDraftSchema = z.object({
   description: z.string().max(3000),
   brand: z.string().max(80).nullable(),
   size: z.string().max(40).nullable(),
+  /** Buyers expect a size for this kind of item (clothing, shoes…), whether or not the photos show it. */
+  needs_size: z.boolean().catch(false),
   condition: z.enum(ITEM_CONDITIONS.map((c) => c.value) as [string, ...string[]]).nullable(),
   category: z.string().max(120),
   item_specifics: z.array(z.object({ name: z.string().max(60), value: z.string().max(120) })).max(15),
@@ -34,7 +36,12 @@ const TOOL = {
       title: { type: "string", description: "eBay-style title, at most 80 characters: brand, item, key details, size, color. No hype words." },
       description: { type: "string", description: "Plain, honest description: what it is, notable details, any visible flaws. 2-5 short sentences. No emojis." },
       brand: { type: ["string", "null"] },
-      size: { type: ["string", "null"] },
+      size: {
+        type: ["string", "null"],
+        description:
+          "Size as a buyer would filter by it: read it from the tag, box or sole (\"L\", \"32x34\", \"US 10.5 Men's\", \"Queen\", \"3.4 oz\", \"55 in\"). Look at every photo for it. null if it isn't shown and isn't standard for this exact product, or if this kind of item has no size (sealed card boxes, games, most toys). Never guess.",
+      },
+      needs_size: { type: "boolean", description: "true if buyers expect a size for this kind of item (clothing, shoes, hats, rings, bedding...), even when you couldn't read it. false for items with no size." },
       condition: { type: ["string", "null"], enum: [...ITEM_CONDITIONS.map((c) => c.value), null], description: "Best guess from the photos." },
       category: { type: "string", description: "eBay-style category path, e.g. Clothing, Shoes & Accessories > Men > Men's Clothing > Coats" },
       item_specifics: {
@@ -56,7 +63,7 @@ const TOOL = {
       },
       facebook_title: { type: "string", description: "Short Facebook Marketplace title: plain words a local buyer would search, under 60 characters, no sizes or codes unless they matter." },
     },
-    required: ["title", "description", "brand", "size", "condition", "category", "item_specifics", "suggested_price_usd", "price_note", "mercari_category", "poshmark_category", "facebook_title"],
+    required: ["title", "description", "brand", "size", "needs_size", "condition", "category", "item_specifics", "suggested_price_usd", "price_note", "mercari_category", "poshmark_category", "facebook_title"],
   },
 }
 

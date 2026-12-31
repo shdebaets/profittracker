@@ -7,6 +7,7 @@ import "server-only"
 import { EbayError, ebayFetch } from "@/lib/marketplaces/ebay/client"
 import { getAppToken } from "@/lib/marketplaces/ebay/oauth"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { backgroundBudget, countUnitCalls, limitReached } from "./ebay-budget"
 import { etDay, type UnitHistory } from "./stats"
 
 export type ItemUnits = { soldQty: number | null; createdOn: string | null; ended: boolean }
@@ -27,8 +28,6 @@ export const backgroundUnitCalls = () => Number(process.env.COMP_UNITS_BACKGROUN
 // 16 at once: eBay slows each call past ~16 (0.85 s at 8, 1.5 s at 20), so more buys little.
 const PARALLEL = 16
 let batchDenied = false
-// eBay allows 5,000 Browse calls a day; live searches use some of them.
-const dailyLimit = () => Number(process.env.COMP_UNITS_DAILY_LIMIT) || 4000
 
 /** One Browse item → its units, or null for an item without a number. Pure. */
 export function toItemUnits(i: Item, now = Date.now()): { id: string; units: ItemUnits } | null {
@@ -46,22 +45,9 @@ export function toItemUnits(i: Item, now = Date.now()): { id: string; units: Ite
   }
 }
 
-/** Browse calls used today; adds `calls` atomically (background loads can run side by side). */
-async function spend(calls: number): Promise<number> {
-  const admin = createAdminClient()
-  const key = `units-calls:${new Date().toISOString().slice(0, 10)}`
-  if (calls) {
-    const { data, error } = await admin.rpc("comp_count_add", { p_key: key, p_n: calls })
-    if (!error) return Number(data) || 0
-    console.error("[comp units] count", error)
-  }
-  const { data } = await admin.from("comp_cache").select("payload").eq("key", key).maybeSingle()
-  return Number((data?.payload as { calls?: number })?.calls ?? 0)
-}
-
 /**
  * Units for these listings: cached ones from comp_items, the rest from the Browse API (at most
- * `calls` calls, default COMP_UNITS_MAX_CALLS, and COMP_UNITS_DAILY_LIMIT a day; whatever's left
+ * `calls` calls, default COMP_UNITS_MAX_CALLS, inside the day's background budget; whatever's left
  * waits for a later load and counts as 1 meanwhile). `live`: ids of listings still for sale,
  * whose counts are re-read daily. Never throws.
  */
@@ -75,6 +61,8 @@ export async function loadUnits(
   const unique = [...new Set(ids.filter((id) => /^\d{9,15}$/.test(id)))]
   if (!unique.length) return out
   const admin = createAdminClient()
+  let booked = 0
+  let calls = 0
   try {
     const stale = new Map<string, ItemUnits>()
     for (let i = 0; i < unique.length; i += 500) {
@@ -93,13 +81,16 @@ export async function loadUnits(
     // Live listings first (they're where multi-unit sales sit), then the newest sold ones.
     const todo = unique.filter((id) => !out.has(id)).sort((a, b) => Number(live.has(b)) - Number(live.has(a)))
     if (!todo.length || !process.env.EBAY_CLIENT_ID) return out
-    const budget = Math.min(cap, dailyLimit() - (await spend(0)))
+    // +1: the first batch call an instance tries, before it learns getItems is refused.
+    const budget = Math.min(cap, todo.length + 1, await backgroundBudget())
     if (budget <= 0) {
-      console.warn("[comp units] daily limit reached", dailyLimit())
+      console.warn("[comp units] no calls left for unit counts today")
       return out
     }
     const token = await getAppToken()
-    let calls = 0
+    // Counted before they're made, so loads running side by side (or cut off halfway) can't overspend.
+    await countUnitCalls(budget)
+    booked = budget
     const save = async (rows: { id: string; units: ItemUnits }[]) => {
       for (const r of rows) out.set(r.id, r.units)
       if (!rows.length) return
@@ -136,8 +127,9 @@ export async function loadUnits(
     }
     // One call per listing, several at once, live listings first.
     const single = todo.slice(next, next + Math.max(0, budget - calls))
-    calls += single.length
-    for (let i = 0; i < single.length; i += PARALLEL) {
+    let limited = false
+    for (let i = 0; i < single.length && !limited; i += PARALLEL) {
+      calls += Math.min(PARALLEL, single.length - i)
       const rows = await Promise.all(
         single.slice(i, i + PARALLEL).map(async (id) => {
           try {
@@ -146,17 +138,24 @@ export async function loadUnits(
             // Ended or removed (404), or a multi-variation listing (11006): one unit.
             if (err instanceof EbayError && (err.status === 404 || err.has(11006) || err.status === 400))
               return { id, units: { soldQty: null, createdOn: null, ended: !live.has(id) } }
-            console.error("[comp units] item", id, err)
+            // Out of calls: stop here instead of failing on every listing left.
+            if (err instanceof EbayError && err.status === 429) limited = true
+            else console.error("[comp units] item", id, err)
             return null
           }
         }),
       )
       await save(rows.filter((r): r is { id: string; units: ItemUnits } => !!r))
     }
-    await spend(calls)
+    if (limited) {
+      limitReached()
+      console.warn("[comp units] eBay's limit reached, stopped after", calls)
+    }
     console.log("[comp units]", JSON.stringify({ asked: todo.length, calls, known: out.size }))
   } catch (e) {
     console.error("[comp units]", e)
+  } finally {
+    await countUnitCalls(calls - booked)
   }
   return out
 }
