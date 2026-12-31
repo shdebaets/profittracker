@@ -16,6 +16,8 @@
   window.__flipledgerRunner = true
 
   const send = (msg) => chrome.runtime.sendMessage(msg)
+  // Set only inside the FlipLedger phone app's window (lib/crosslist/app-lister-bundle.ts): { createUrl }.
+  const app = globalThis.FL_APP
   // 0.14.0: live status for the desktop lister (it may be watching from another tab).
   const progress = (state, extra = {}) => send({ type: "PROGRESS", state, ...extra }).catch(() => {})
 
@@ -125,6 +127,7 @@
         : await D.waitFor(() => FL.findListingHref(document.querySelectorAll("a[href]"), job.title, site.itemPattern, site.origin), 15000)
       if (!url) return notFound(job)
       await send({ type: "DONE", url })
+      if (app) return D.panel({ title: "Done", lines: ["Taking you back to FlipLedger."] })
       D.panel({ title: "Done", lines: ["Saved in FlipLedger. You can close this tab."], buttons: [{ label: "Close", onClick: D.closePanel }] })
     } finally {
       finishing = false
@@ -146,6 +149,27 @@
         { label: `My ${site.name} listings`, onClick: () => location.assign(listings) },
         { label: "Cancel", onClick: () => cancel(`Not marked listed on ${site.name}: couldn't find the listing`) },
       ],
+    })
+  }
+
+  /**
+   * Phone app only: signing in can land on the site's home page, and publishing can load a page we don't
+   * know. There are no tabs to go back to, so offer the way on. Quiet while the seller signs in.
+   */
+  function offTrack(job) {
+    if (/log-?in|sign-?(in|up)|register|verif|password|auth|challenge/i.test(location.pathname)) return
+    const toForm = () => location.assign(app.createUrl)
+    if (job.state !== "filled") {
+      return D.panel({
+        title: `List on ${site.name}`,
+        lines: [`Signed in? Open the listing form and FlipLedger fills it in.`],
+        buttons: [{ label: "Open the form", primary: true, onClick: toForm }],
+      })
+    }
+    D.panel({
+      title: "Did you publish it?",
+      lines: [`FlipLedger saves "${job.title}" once it finds the new listing.`],
+      buttons: [{ label: "I published it", primary: true, onClick: () => finishListing(job) }, { label: "Back to the form", onClick: toForm }],
     })
   }
 
@@ -407,6 +431,7 @@
       if (onCreate) return fillListing(job, (photos ?? []).slice(0, site.photoLimit))
       // The site lands on the new listing (or your listings) after publishing.
       if (job.state === "filled" && site.isAfterPublish(location.pathname)) return finishListing(job)
+      if (app) return offTrack(job)
     } else {
       return job.auto ? autoDelist(job) : guideDelist(job)
     }

@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { delistEverywhere, getEbayStatus, type EbayStatus } from "@/app/(app)/actions/crosslist"
 import { readSheetStore, writeSheetStore } from "@/components/entry/sheet-storage"
 import { MARKETPLACES, type Marketplace, type MarketplaceId } from "@/lib/marketplaces/registry"
+import { useAppLister } from "@/components/crosslist/app-lister-provider"
 import { AssistedRow } from "@/components/crosslist/assisted-section"
 import { EbayRow } from "@/components/crosslist/ebay-section"
 import { UniversalForm, useListingDraft } from "@/components/crosslist/universal-form"
@@ -40,6 +41,7 @@ export function CrosslistPanel({ item, active, onBack }: { item: Item; active: b
     if (kept?.itemId === item.id) return kept.site
     return (item.listings.find((l) => l.status === "delist_pending")?.marketplace as MarketplaceId) ?? null
   })
+  const appLister = useAppLister()
   function openSite(id: MarketplaceId | null) {
     setSite(id)
     writeSheetStore("crosslist-site", id && { itemId: item.id, site: id })
@@ -56,7 +58,9 @@ export function CrosslistPanel({ item, active, onBack }: { item: Item; active: b
       </div>
       {phone && item.status === "inventory" && (
         <p className="text-sm text-muted-foreground">
-          eBay lists straight from here. For the other sites, FlipLedger gets the photos and text ready and you post it.
+          {appLister
+            ? "eBay lists straight from here. FlipLedger fills in Poshmark and Mercari for you to publish. For the other sites, it gets the photos and text ready and you post it."
+            : "eBay lists straight from here. For the other sites, FlipLedger gets the photos and text ready and you post it."}
         </p>
       )}
       <EbayRow item={item} listing={listingFor(MARKETPLACES[0])} status={ebay} draft={draft} saveDraft={saveDraft} hints={ai} />
@@ -68,7 +72,7 @@ export function CrosslistPanel({ item, active, onBack }: { item: Item; active: b
       ))}
       {phone && item.status === "inventory" && (
         <p className="text-xs text-muted-foreground">
-          Only on a computer: filling in Mercari, Poshmark and Facebook for you, and taking those listings down for you. Both need the FlipLedger extension in Chrome.
+          Only on a computer: filling in {appLister ? "Facebook" : "Mercari, Poshmark and Facebook"} for you, and taking {appLister ? "Mercari, Poshmark and Facebook" : "those"} listings down for you. Both need the FlipLedger extension in Chrome.
         </p>
       )}
 

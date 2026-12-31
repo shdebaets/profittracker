@@ -98,7 +98,7 @@ export function AssistedBody({
           <SitePrice item={item} m={m} value={own} onChange={setOwn} listPrice={draft.price} />
           <SiteFieldsBox item={item} m={m} hints={hints} />
           <PackageLine item={item} />
-          {phone ? <PhoneKit {...kit} onListed={onListed ?? (() => {})} /> : <ListingKit {...kit} onAutofill={onAutofill} />}
+          {phone ? <PhoneKit {...kit} fillWith={() => extListingFor(item, m, kit.draft, hints)} onListed={onListed ?? (() => {})} /> : <ListingKit {...kit} onAutofill={onAutofill} />}
         </>
       )}
     </>
